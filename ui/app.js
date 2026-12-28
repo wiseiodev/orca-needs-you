@@ -632,7 +632,7 @@ document.addEventListener('click', async e => {
       if (await act('asks.snooze', {id: q.id, until: null})) select(find(q.id))
       break
     case 'image':
-      popup('image', `<header><strong>${button.querySelector('span').innerHTML}</strong>${tool('close','Close','close')}</header>${button.querySelector('img').outerHTML}`)
+      popup('image', `<header><strong>${esc(button.querySelector('img').alt)}</strong>${tool('close','Close','close')}</header>${button.querySelector('img').outerHTML}`)
       break
     case 'file': await act('evidence.open', {id: q.id, path: value}); break
     case 'terminal': await act('terminal.show', {id: q.id}); break

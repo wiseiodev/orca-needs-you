@@ -1,0 +1,40 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ORCA_VERSION: 1.4.324
+      ORCA_SHA256: fe50e3a0381c1d9701e020fcf8b25815d316e99f06bf09d86bc75abd9c54015f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The validator and the test kit are part of Orca. They run without its window.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/orca.deb
+          key: orca-${{ env.ORCA_SHA256 }}
+      - name: Get Orca
+        run: |
+          test -f ~/orca.deb || curl -fsSL -o ~/orca.deb "https://github.com/stablyai/orca/releases/download/v$ORCA_VERSION/orca-ide_${ORCA_VERSION}_amd64.deb"
+          echo "$ORCA_SHA256  $HOME/orca.deb" | sha256sum --check
+          dpkg-deb -x ~/orca.deb "$RUNNER_TEMP/orca"
+          cli=$(find "$RUNNER_TEMP/orca" -path '*resources/bin/orca*' -type f | head -n 1)
+          echo "ORCA=$cli" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: '"$ORCA" plugin validate . --json'
+      - run: '"$ORCA" plugin check . --json'
+      - run: '"$ORCA" plugin types .'
+      - run: npm run typecheck
+      - run: '"$ORCA" plugin test .'

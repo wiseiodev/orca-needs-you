@@ -36,7 +36,7 @@ Use the name Needs You. Write short questions in plain English. Name the action 
 
 ## Evidence on Hand
 
-The design prototype uses fictional projects and a simulated host. It cannot establish whether any external agent received an answer.
+The pictures and the browser demo use fictional projects and a simulated host. README.md lists what is proven with real agents and what is only read in Orca's code.
 
 ## Accessibility & Inclusion
 

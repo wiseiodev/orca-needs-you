@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "design-index-html"
-primary_target: "design/index.html"
-related_targets: ["design/style.css","design/app.js"]
+slug: "ui-page-html"
+primary_target: "ui/page.html"
+related_targets: ["ui/panel.html","ui/style.css","ui/app.js"]
 ---
 
 ## Direction contract

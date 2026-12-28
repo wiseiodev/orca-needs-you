@@ -2,7 +2,7 @@
 
 ## Layout
 
-Treat the queue and editor as adjacent panes. The sidebar uses a project tree, complete question titles and short status lines. A small route mark identifies each project in both panes. A thin rule separates the queue from the decision.
+Treat the queue and editor as adjacent panes. The sidebar uses a project tree, complete question titles and short status lines. A small mark with the project's first letter, in one of four colors, identifies each project in both panes. A question that an agent left without words shows its last terminal line in monospace with a terminal icon, so that it does not look like a question. A thin rule separates the queue from the decision.
 
 The editor opens with the question and the effect of Go. A working column holds numbered proposals. An adjacent column holds the current state, findings and evidence. Keep the action bar visible while the decision scrolls. Under 760 px, put context in the reading order with a direct jump. At 320–420 px start with the queue and open decisions in place.
 
