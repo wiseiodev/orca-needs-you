@@ -1,5 +1,6 @@
-// Measures how long the installed Claude Code and Codex wait for a tool's answer.
-// node proofs/agent-wait.mjs <claude|codex> <seconds> [progress] [NAME=value ...]
+// Measures how long an installed agent waits for a tool's answer.
+// node proofs/agent-wait.mjs <claude|codex|antigravity|opencode> <seconds> [progress] [NAME=value ...]
+// On a Mac the agent can reach this computer only, so no model run can cost anything.
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,10 +45,36 @@ const runs = {
     env: { CODEX_HOME: join(folder, 'config') }
   }
 }
+runs.opencode = {
+  args: ['run', '--model', 'anthropic/claude-sonnet-4-5', 'go'],
+  env: {
+    OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_MODELS_FETCH: '1',
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      provider: { anthropic: { options: { baseURL: `${model.url}/v1`, apiKey: 'mock' } } },
+      permission: 'allow',
+      mcp: { probe: { type: 'local', command: [process.execPath, server], environment: probeEnv, enabled: true } }
+    })
+  }
+}
+runs.antigravity = {
+  command: 'agy',
+  args: ['--no-server', '--dangerously-skip-permissions', '--print', 'go'],
+  env: { GEMINI_API_KEY: 'mock', GOOGLE_GEMINI_BASE_URL: model.url }
+}
+if (agent === 'antigravity') {
+  const gemini = join(folder, 'home', '.gemini')
+  for (const name of ['config', 'antigravity-cli']) mkdirSync(join(gemini, name), { recursive: true })
+  writeFileSync(join(gemini, 'antigravity-cli', 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
+  writeFileSync(join(gemini, 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { probe: { command: process.execPath, args: [server], env: probeEnv } } }))
+}
 const run = runs[agent]
+const thisComputerOnly = '(version 1)(allow default)(deny network-outbound (remote ip))(allow network-outbound (remote ip "localhost:*"))'
+const [command, args] = process.platform === 'darwin'
+  ? ['sandbox-exec', ['-p', thisComputerOnly, run.command ?? agent, ...run.args]]
+  : [run.command ?? agent, run.args]
 // A marker stands in for Orca's terminal variable, to see whether the agent hands it to the server.
 const env = { PATH: process.env.PATH, HOME: join(folder, 'home'), TMPDIR: tmpdir(), ORCA_TERMINAL_HANDLE: 'term_marker', ...run.env, ...extraEnv }
-const child = spawn(agent, run.args, { cwd: join(folder, 'work'), env, stdio: ['ignore', 'pipe', 'pipe'] })
+const child = spawn(command, args, { cwd: join(folder, 'work'), env, stdio: ['ignore', 'pipe', 'pipe'] })
 let output = ''
 child.stdout.on('data', (chunk) => { output += chunk })
 child.stderr.on('data', (chunk) => { output += chunk })
