@@ -32,14 +32,13 @@ const evidence = list('What proves it. Give a short label and one of the other f
 })
 const id = { id: text('The id that `ask` returned.') }
 
-const ASK = `Ask the person one decision, on a screen they can answer in seconds. Use it for every question that needs a person, in place of a question in your reply.
+const ASK = `Ask the person one decision, on a screen they can answer in seconds. Use it for every question that needs a person, in place of a question in your reply. When another agent coordinates your work, ask that agent, not the person.
 
 The person has several agents, comes back after some hours and has read nothing. This one question must be enough. So:
 1. Read first. Never ask what the code, the docs or a safe, reversible choice can answer.
 2. Recommend. Put the choice you would make first in each proposal. "Go" accepts every first choice.
 3. Give each choice its result: what the person will see or lose. Write "Orders stop for 5 minutes", not "Runs the migration".
-4. Use plain words. No branch names, function names or internal terms without an explanation. Use exact values.
-5. Ask everything for this task in one call, the proposal that changes the most first.
+4. Ask everything for this task in one call, the proposal that changes the most first.
 
 Set \`blocking\` to true when you cannot continue without the answer. The call then waits, and its result is the answer. When the result says that the question is still open, end your turn: the answer arrives as a message. Set it to false when you have other work: the call returns at once and the answer arrives later as a message.
 "Reply" is not a go. Do only what the reply says.`
@@ -96,7 +95,7 @@ const TOOLS = [
   }
 ].map((tool) => ({ ...tool, _meta: { 'anthropic/alwaysLoad': true } }))
 
-const INSTRUCTIONS = 'When you need a decision from the person, call `ask`. They see the questions of all their agents in one list, called Needs You, and do not read your terminal. Give the whole context in the call and recommend an answer. Do not ask for permission that you already have.'
+const INSTRUCTIONS = 'When you need a decision from the person, call `ask`. They see the questions of all their agents in one list, called Needs You, and do not read your terminal. Give the whole context in the call and recommend an answer. Do not ask for permission that you already have. When another agent coordinates your work, ask that agent instead: only the coordinator asks the person.'
 
 /** Turns the input of `ask` into a question, or says exactly what to add. */
 export function readAsk(input) {
@@ -286,7 +285,7 @@ export function main() {
   async function answer({ id: request, method, params = {} }) {
     if (method === 'initialize') {
       client = params.clientInfo?.name ?? ''
-      return send({ id: request, result: { protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'needs-you', title: 'Needs You', version: '0.1.0' }, instructions: INSTRUCTIONS } })
+      return send({ id: request, result: { protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'needs-you', title: 'Needs You', version: '0.1.1' }, instructions: INSTRUCTIONS } })
     }
     if (method === 'ping') return send({ id: request, result: {} })
     if (method === 'tools/list') return send({ id: request, result: { tools: TOOLS } })
