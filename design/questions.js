@@ -2,11 +2,16 @@
 const questions = (() => {
   const now = Date.now()
   const projects = ['Switchyard', 'Fablepress', 'Tidepool', 'Kilnbox']
+  const agents = {
+    'night-service': 'codex', platforms: 'claude', covers: 'antigravity', footnotes: 'opencode',
+    buoys: 'codex', tides: 'claude', glaze: 'unknown', tiles: 'claude',
+    proofs: 'claude', units: 'codex', palette: 'claude', express: 'codex'
+  }
   function ask(id, project, minutes, workspace, title, task, recommended, proposals, extra) {
     return {
       id, project: { id: String(project), name: projects[project] },
       workspace: { id, name: workspace, branch: 'feat/' + id },
-      agent: { kind: project % 2 ? 'Claude' : 'Codex', title: workspace, terminalId: 'term-' + id, sessionId: null },
+      agent: { kind: agents[id], title: workspace, terminalId: 'term-' + id, sessionId: null },
       source: 'tool', askedAt: now - minutes * 60000,
       task, title, recommended, proposals, blocking: true, state: 'open', ...extra
     }
@@ -74,7 +79,8 @@ const questions = (() => {
       { blocking: false, now: 'A single note can push the next paragraph more than a screen away.',
         found: 'In chapter 12, one note runs to 39 lines at the smallest width. It includes two citations and an excerpt from the original edition. Moving the entire note to the end of the book would separate the source from the claim. A short preview preserves the first sentence and lets readers expand the rest without losing their position.\n\nI also checked keyboard navigation. Closing the note returns focus to the reference, even when the reader has increased the type size to 200%.' }),
     ask('buoys', 2, 14, 'Buoy import', 'Agent waiting in terminal', 'Import the latest buoy readings.', '', [],
-      { source: 'terminal', waiting: 'The import has stopped. The agent left no question or choices.' }),
+      { source: 'terminal', waiting: 'The import stopped before saving any readings. The agent left no question or choices.',
+        evidence: [{ label: 'Terminal output', code: '$ import-buoys --latest\nLoading station registry…\n28 stations found\nReading buoy observations…\n26 stations matched\n2 stations have no coordinates' }] }),
     ask('tides', 2, 21, 'Chart labels', 'Which time zone should charts use?', 'Label tide predictions.',
       'Use station time and show its offset beside the date.', [
         proposal(1, 'Use the station clock', 'The printed tables follow the local harbor clock.',

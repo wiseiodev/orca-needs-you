@@ -49,9 +49,16 @@ setTheme()
 dark.onchange = setTheme
 window.orca?.on('theme', setTheme)
 const drafts = new Map()
+const clarification = 'What do you need from me? Please send the question and your recommended next step.'
+const terminalLines = q => q.evidence?.[0]?.code?.trim().split('\n') || []
+const agentNames = new Map([
+  ['codex','Codex'], ['claude','Claude'], ['antigravity','Antigravity'], ['opencode','OpenCode']
+])
+const agentName = (q, fallback = 'Unknown agent') => agentNames.get(q.agent.kind.toLowerCase()) || fallback
 function draft(q) {
   if (!drafts.has(q.id)) drafts.set(q.id, {
-    picks: Object.fromEntries(q.proposals.map(p => [p.n, 'a'])), notes: {}, note: '', reply: ''
+    picks: Object.fromEntries(q.proposals.map(p => [p.n, 'a'])), notes: {}, note: '',
+    reply: q.source === 'terminal' ? clarification : ''
   })
   return drafts.get(q.id)
 }
@@ -95,11 +102,13 @@ function row(q) {
   const simple = q.state === 'open' && q.proposals.length === 1 &&
     q.proposals[0].alternatives.map(a => a.text).join('/') === 'Yes/No'
   const count = q.proposals.length
+  const title = q.source === 'terminal' ? terminalLines(q).at(-1) || q.title : q.title
   return `<div class="row ${current === q && panel === 'editor' ? 'selected' : ''}">
     <button class="question" data-do="open" data-id="${q.id}" ${current === q ? 'aria-current="true"' : ''}>
-      <span class="rowTitle">${esc(q.title)}</span>
-      <span class="meta">${statusLine(q)}<span>${q.agent.kind}</span>
-      ${count > 1 ? `<span>${count} proposals</span>` : ''}<time>${age(q.answer?.at || q.askedAt)}</time></span>
+      <span class="rowTitle">${esc(title)}</span>
+      <span class="meta"><span>${esc(q.workspace.name)}</span>${statusLine(q)}<span>${agentName(q)}</span>
+      ${count > 1 ? `<span>${count} picks</span>` : ''}<time>${age(q.answer?.at || q.askedAt)}</time></span>
+      ${simple ? `<span class="yesResult"><b>Yes</b> ${icon('right')}${esc(q.recommended)}</span>` : ''}
     </button>
     ${simple ? `<div class="quick">${q.proposals[0].alternatives.map(a =>
       `<button data-do="quick" data-id="${q.id}" value="${a.id}" title="${esc(a.result)}" aria-label="${a.text}. ${esc(q.title)} ${esc(a.result)}">${a.text}</button>`).join('')}</div>` : ''}
@@ -140,8 +149,8 @@ function context(q) {
   return `<aside id="context" tabindex="-1">
     <h2>Context</h2>
     ${q.now ? `<p>${esc(q.now)}</p>` : ''}
-    ${q.found ? `<h3>What ${q.agent.kind} found</h3><p>${esc(q.found).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</p>` : ''}
-    ${(q.evidence || []).map(evidence).join('')}
+    ${q.found ? `<h3>What ${agentName(q, 'the agent')} found</h3><p>${esc(q.found).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</p>` : ''}
+    ${(q.evidence || []).slice(q.source === 'terminal' ? 1 : 0).map(evidence).join('')}
     ${q.waiting ? `<h3>What’s waiting</h3><p>${esc(q.waiting)}</p>` : ''}
     <h3>Task</h3><p>${esc(q.task)}</p>
     <p class="workspaceName">${esc(q.workspace.name)}</p>
@@ -188,12 +197,25 @@ function footer(q) {
   if (q.answer?.delivered === 'failed') return primary('retry','Retry delivery')
   if (pending.has(q.id)) return `<button class="secondary" data-do="undo" data-id="${q.id}">${icon('undo')}Undo answer</button>`
   if (q.state !== 'open') return '<button class="secondary" data-do="view" value="open">Back to open</button>'
+  const snooze = `<button data-do="later">${icon('clock')}Snooze</button>`
+  if (q.source === 'terminal') return `${snooze}<span class="grow"></span>
+    <button data-do="terminal" aria-expanded="false" aria-controls="output">${icon('terminal')}Open terminal</button>
+    <button class="primary" data-do="send">${icon('reply')}<span></span></button>`
   if (composing) return `<button data-do="cancel">Cancel</button><span class="grow"></span>${primary('send','Send reply')}`
-  return `<button data-do="later">${icon('clock')}Snooze</button>
+  return `${snooze}
     <button data-do="reply">${icon('reply')}Reply</button>
-    ${q.proposals.length ? `<button data-do="general" title="Add a note to all choices" class="general">${icon('note')}Add note</button>
+    <button data-do="general" title="Add a note to all choices" class="general">${icon('note')}Add note</button>
       <span class="grow"></span><span class="summary" role="status">${summary(q)}</span>
-      ${primary('go', 'Go <kbd>G</kbd>')}` : `<span class="grow"></span><button class="primary" data-do="terminal">${icon('terminal')}View terminal</button>`}`
+      ${primary('go', 'Go <kbd>G</kbd>')}`
+}
+function updateSend() {
+  const button = $('[data-do="send"]')
+  if (!button) return
+  const reply = draft(current).reply.trim()
+  button.disabled = !reply
+  if (current.source === 'terminal') {
+    button.querySelector('span').textContent = reply === clarification ? 'Ask for the question' : 'Send reply'
+  }
 }
 function overview(q) {
   const picks = draft(q).picks
@@ -216,12 +238,15 @@ function decision(q) {
   }[q.state]
   return `<div class="article">
     <h1 tabindex="-1">${esc(q.title)}</h1>
-    <div class="byline">${statusLine(q)}<span>${q.agent.kind}</span><span>${age(q.askedAt) === 'now' ? 'Just now' : age(q.askedAt) + ' ago'}</span>
+    <div class="byline">${statusLine(q)}<span>${agentName(q)}</span><span>${age(q.askedAt) === 'now' ? 'Just now' : age(q.askedAt) + ' ago'}</span>
       <button data-do="context">Context ${icon('down')}</button></div>
     ${message ? `<p class="message ${delivered || ''}">${message}</p>` : ''}
     ${q.answer?.note ? `<p class="message"><b>${q.answer.action === 'reply' ? 'Your reply' : 'Your note'}</b><br>${esc(q.answer.note)}</p>` : ''}
     ${q.recommended ? `<div class="recommend"><strong>${icon('check')}Recommended</strong><p>${esc(q.recommended)}</p></div>` :
-      '<p class="message">The agent left no question. Check the terminal or ask the agent to explain what it needs.</p>'}
+      `<section class="terminal"><h2>${icon('terminal')}Latest terminal output</h2>
+        <pre id="output" tabindex="-1">${esc(terminalLines(q).slice(-3).join('\n'))}</pre>
+        ${q.state === 'open' ? field('Reply to ' + agentName(q, 'the agent'),'reply',draft(q).reply,'Write your reply') : ''}
+      </section>`}
     ${q.proposals.length > 1 && q.state === 'open' ?
       `<details class="overview"><summary>${icon('down')}Review all ${q.proposals.length} picks</summary><div>${overview(q)}</div></details>` : ''}
     ${q.proposals.map(p => proposal(q,p)).join('')}
@@ -248,7 +273,7 @@ function render(reset = false) {
       <footer>${footer(q)}</footer>` : ''}`
   document.querySelectorAll('main details').forEach((el,i) => el.open = !!openDetails[i])
   $('.scroll').scrollTop = reset ? 0 : scroll
-  if (composing) $('[data-do="send"]').disabled = !draft(q).reply.trim()
+  updateSend()
   if (!shortcuts) document.querySelectorAll('kbd').forEach(el => el.hidden = true)
   if (reset && panel === 'editor') {
     const heading = $('h1') || $('main .empty button')
@@ -351,7 +376,7 @@ function popup(type, html) {
   const box = document.createElement('dialog')
   box.id = 'popup'
   box.className = type
-  box.setAttribute('aria-label', {later:'Snooze until', help:'Keyboard shortcuts', image:'Route preview',terminal:'Simulated terminal'}[type])
+  box.setAttribute('aria-label', {later:'Snooze until', help:'Keyboard shortcuts', image:'Route preview'}[type])
   box.innerHTML = html
   box.oncancel = closePopup
   box.onclick = e => {
@@ -389,7 +414,7 @@ document.addEventListener('input', e => {
   const d = draft(current)
   if (key === 'reply' || key === 'note') d[key] = e.target.value
   else d.notes[key] = e.target.value
-  if (composing) $('[data-do="send"]').disabled = !d.reply.trim()
+  if (key === 'reply') updateSend()
 })
 document.addEventListener('change', e => {
   if (e.target.type === 'checkbox') {
@@ -475,7 +500,10 @@ document.addEventListener('click', e => {
       }
       receipts()
       select(target)
-      if (entry.reply) $('[data-do="reply"]').click()
+      if (entry.reply) {
+        if (target.source === 'terminal') $('[data-field="reply"]').focus()
+        else $('[data-do="reply"]').click()
+      }
       break
     }
     case 'later':
@@ -499,16 +527,16 @@ document.addEventListener('click', e => {
     case 'image':
       popup('image', `<header><strong>Detour via Juniper</strong>${tool('close','Close','close')}</header><img src="./route.svg" alt="Trains skip Harbor and pass through Juniper between Pier and Hill.">`)
       break
-    case 'terminal':
-      popup('terminal', `<header><strong>Terminal preview</strong>${tool('close','Close','close')}</header>
-        <pre>$ import-buoys\nReading station list…\n28 stations found\n\nWaiting for input</pre>
-        <p>This demo shows a simulated terminal.</p><button class="primary" data-do="clarify">Ask for the question</button>`)
+    case 'terminal': {
+      const open = button.getAttribute('aria-expanded') !== 'true'
+      button.setAttribute('aria-expanded', String(open))
+      button.innerHTML = icon('terminal') + (open ? 'Show last lines' : 'Open terminal')
+      $('.terminal h2').innerHTML = icon('terminal') + (open ? 'Simulated terminal' : 'Latest terminal output')
+      const lines = terminalLines(q)
+      $('#output').textContent = (open ? lines : lines.slice(-3)).join('\n')
+      $('#output').focus()
       break
-    case 'clarify':
-      closePopup()
-      draft(q).reply = 'What do you need from me? Please send the question and your recommended next step.'
-      send(q, 'reply')
-      break
+    }
     case 'help': help(); break
     case 'close': closePopup(); break
   }
@@ -520,7 +548,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey) {
     if (k === 'enter' && panel === 'editor') {
       e.preventDefault()
-      press(composing ? 'send' : 'go')
+      press(composing || current?.source === 'terminal' ? 'send' : 'go')
     }
     return
   }
@@ -553,7 +581,8 @@ document.addEventListener('keydown', e => {
   if (k === 'g') press('go')
   if (k === 'r') {
     e.preventDefault()
-    press('reply')
+    if (current.source === 'terminal') $('[data-field="reply"]').select()
+    else press('reply')
   }
   if (k === 's') press('later')
 })

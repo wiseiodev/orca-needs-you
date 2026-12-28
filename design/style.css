@@ -71,10 +71,10 @@ nav header strong svg { width:21px; height:21px; color:var(--accent) }
 .tabs [aria-pressed=true] { color:var(--accent); border-color:currentColor; font-weight:650 }
 .tabs [aria-pressed=true] span { color:var(--on); background:var(--accent); border-radius:5px }
 .tree,.scroll { overflow:auto; min-height:0; flex:1; scroll-padding:10px }
-.tree { padding:6px 8px 16px }
-.tree section { margin-top:6px }
-.tree section + section { border-top:1px solid var(--line); padding-top:6px }
-.project { width:100%; justify-content:flex-start; padding:6px 4px; gap:8px; font-weight:640; font-size:14px }
+.tree { padding:4px 8px 8px }
+.tree section { margin-top:4px }
+.tree section + section { border-top:1px solid var(--line); padding-top:3px }
+.project { width:100%; justify-content:flex-start; padding:3px 4px; gap:8px; font-weight:640; font-size:14px }
 .project span { margin-left:auto; margin-right:3px }
 .project>svg { color:var(--muted); width:15px }
 .mark { display:inline-grid; place-items:center; width:21px; height:21px; border-radius:6px; flex:none }
@@ -88,21 +88,26 @@ nav header strong svg { width:21px; height:21px; color:var(--accent) }
 .row:hover { background:var(--hover) }
 .row.selected:hover { background:var(--wash) }
 .question {
-  width:100%; display:block; padding:9px 11px 9px 12px;
+  width:100%; display:block; padding:6px 11px 6px 12px;
   line-height:1.4; font-size:13px; font-weight:540;
 }
 .row .question:hover:not(:disabled) { background:transparent }
 .selected .rowTitle { font-weight:640 }
 .meta,.byline { gap:10px; color:var(--muted); font-size:12px; font-weight:450; flex-wrap:wrap }
-.meta { margin-top:5px; gap:8px }
+.meta { margin-top:3px; gap:3px 8px }
+.meta>span:first-child { font-weight:550 }
 .meta time { margin-left:auto }
+.yesResult { display:block; margin-top:4px; color:var(--muted); font-weight:430; text-wrap:pretty }
+.yesResult b,.yesResult svg { color:var(--accent) }
+.yesResult svg { width:13px; height:13px; vertical-align:-2px; margin-right:3px }
 .state { gap:4px; font-weight:560 }
 .state svg { width:14px; height:14px; stroke-width:2.1 }
 .state.pause svg { stroke-width:4 }
 .pause { color:var(--wait) }
 .play,.state.check { color:var(--ok) }
 .state.alert,.failure,.failed { color:var(--error) }
-.quick { gap:6px; padding:0 12px 10px }
+.quick { gap:6px; padding:0 12px 6px }
+.quick button[data-do=quick] { padding-block:2px }
 .quick button,.secondary {
   background:var(--bg); border-color:var(--key); font-size:13px; padding:4px 14px; min-height:28px;
 }
@@ -203,7 +208,11 @@ dialog.later { margin:0; inset:auto; width:min(260px,92vw) }
 dialog.later>button { width:100%; padding:10px }
 dialog.later span { color:var(--muted) }
 dialog.image { width:min(680px,94vw) }
-dialog.terminal .primary { margin-top:12px; width:100% }
+.terminal { margin-top:28px }
+.terminal h2 { display:flex; align-items:center; gap:8px }
+.terminal pre { line-height:1.75; border:1px solid var(--line); padding:16px }
+.terminal label { margin-top:24px; font-size:14px }
+.terminal textarea { min-height:92px }
 #receipts {
   position:fixed; right:16px; bottom:82px; width:min(340px,calc(100% - 32px)); z-index:4;
   max-height:32dvh; overflow:auto; border-radius:9px; box-shadow:0 6px 24px #10142c22;
@@ -245,6 +254,9 @@ dialog.terminal .primary { margin-top:12px; width:100% }
   .position { margin:0 }
   main header { gap:3px; padding:8px }
   .map img { max-height:220px; object-fit:contain }
+  footer:has([data-do=terminal]) { flex-wrap:wrap; justify-content:space-between; gap:6px }
+  footer:has([data-do=terminal]) .primary { flex:auto; justify-content:center }
+  .terminal textarea { field-sizing:content; width:100% }
   #receipts { bottom:70px }
 }
 @media (max-width:359px) {
