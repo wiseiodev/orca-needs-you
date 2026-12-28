@@ -1,26 +1,26 @@
 // Stands in for Orca so that a screen runs in a plain browser. In Orca it does nothing.
 //
-//   <script type="module">
-//     import { installMockHost } from '../mock/mock-host.js'
-//     installMockHost()              // or installMockHost({ asks, page: 'rows', failing: true })
-//     await import('./screen.js')
-//   </script>
-//
-// `?theme=dark` or `?theme=light` in the address sets the theme.
+// mock/index.html shows how. Questions, answers and drafts stay in the browser, so that they survive a reload as in
+// Orca. `?reset` in the address starts again, and `?theme=dark` or `?theme=light` sets the theme.
 import { sampleAsks } from './samples.js'
 
 const THEMES = {
   light: { background: '#ffffff', foreground: '#0a0a0a', card: '#ffffff', muted: '#f5f5f5', 'muted-foreground': '#6b6b6b', accent: '#f0f0f0', border: '#e5e5e5', input: '#e5e5e5', ring: '#8a8a8a', primary: '#171717', 'primary-foreground': '#fafafa', destructive: '#c62828', 'destructive-foreground': '#ffffff' },
   dark: { background: '#0a0a0a', foreground: '#fafafa', card: '#171717', muted: '#262626', 'muted-foreground': '#a1a1a1', accent: '#2c2c2c', border: '#2e2e2e', input: '#3a3a3a', ring: '#8a8a8a', primary: '#e5e5e5', 'primary-foreground': '#171717', destructive: '#ff6568', 'destructive-foreground': '#0a0a0a' }
 }
-const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#8fa3b0"/><path d="M0 260L160 120l140 110 120-80 220 150v60H0z" fill="#4d6472"/></svg>')}`
 
 const fail = (code, message) => Object.assign(new Error(message), { code, retryable: false })
 
-/** @param {{ asks?: import('../src/protocol').Ask[], page?: string, failing?: boolean, deliverMs?: number }} [options] */
+/** @param {{ name?: string, asks?: import('../src/protocol').Ask[], failing?: boolean, deliverMs?: number }} [options] */
 export function installMockHost(options = {}) {
   if (globalThis.orca) return globalThis.orca
-  const asks = structuredClone(options.asks ?? sampleAsks())
+  const address = new URLSearchParams(location.search)
+  const store = `needs-you/${options.name ?? 'samples'}/`
+  const keys = () => Object.keys(localStorage).filter((key) => key.startsWith(store)).map((key) => key.slice(store.length))
+  const read = (key) => JSON.parse(localStorage.getItem(store + key))
+  const write = (key, value) => localStorage.setItem(store + key, JSON.stringify(value))
+  if (address.has('reset')) for (const key of keys()) localStorage.removeItem(store + key)
+  const asks = read('asks') ?? structuredClone(options.asks ?? sampleAsks())
   const timers = new Map()
   const listeners = new Map()
   const on = (event, handler) => {
@@ -30,7 +30,10 @@ export function installMockHost(options = {}) {
   }
   const emit = (event, payload) => listeners.get(event)?.forEach((handler) => handler(payload))
   const waiting = () => asks.filter((ask) => ask.state === 'open')
-  const changed = (...ids) => emit('asks.changed', { ids, open: waiting().length, blocking: waiting().filter((ask) => ask.blocking).length })
+  const changed = (...ids) => {
+    write('asks', asks)
+    emit('asks.changed', { ids, open: waiting().length, blocking: waiting().filter((ask) => ask.blocking).length })
+  }
   const find = (id) => asks.find((ask) => ask.id === id) ?? (() => { throw fail('conflict', 'This question is no longer there.') })()
   const after = (id, ms, run) => {
     clearTimeout(timers.get(id))
@@ -79,17 +82,19 @@ export function installMockHost(options = {}) {
       return { ask }
     },
     'asks.dismiss': ({ id }) => { asks.splice(asks.indexOf(find(id)), 1); return null },
-    'page.open': ({ id }) => { find(id); emit('editor.document', page(id)); return null },
+    'page.open': ({ id }) => {
+      address.set('surface', 'page')
+      address.set('ask', find(id).id)
+      address.delete('reset')
+      location.search = address
+      return null
+    },
     'terminal.show': () => null,
-    'terminal.read': () => ({ lines: ['Allow the command?', '  read-sensor --port 3', '', '> 1. Yes   2. No'] }),
     'evidence.open': () => null,
-    'evidence.image': () => ({ dataUrl: PICTURE })
+    'evidence.image': async () => ({ dataUrl: `data:image/svg+xml,${encodeURIComponent(await (await fetch(new URL('route.svg', import.meta.url))).text())}` })
   }
-  const reading = new Set(['asks.list', 'asks.get', 'terminal.read', 'evidence.image', 'terminal.show', 'evidence.open', 'page.open'])
-  let version = 0
-  const page = (id) => ({ version: ++version, readOnly: false, content: { kind: 'text', text: JSON.stringify({ ask: id }) } })
-  let current = page(options.page ?? new URLSearchParams(location.search).get('ask') ?? asks[0]?.id)
-  on('editor.document', (document) => { current = document })
+  const reading = new Set(['asks.list', 'asks.get', 'evidence.image', 'terminal.show', 'evidence.open', 'page.open'])
+  const document = { version: 1, readOnly: false, content: { kind: 'text', text: JSON.stringify({ ask: address.get('ask'), at: address.get('ask') ?? 'first' }) } }
 
   const orca = {
     api: { major: 1, minor: 10 },
@@ -107,15 +112,23 @@ export function installMockHost(options = {}) {
     },
     shell: { openExternal: async (url) => { console.info('Orca would open', url); return { opened: true } } },
     document: {
-      get: async () => current,
-      onDidChange: (handler) => { queueMicrotask(() => handler(current)); return on('editor.document', handler) },
+      get: async () => document,
+      onDidChange: (handler) => { queueMicrotask(() => handler(document)); return on('editor.document', handler) },
       applyEdit: async () => null,
-      getViewState: () => null,
-      setViewState: () => {}
-    }
+      getViewState: () => read('view'),
+      setViewState: (view) => write('view', view)
+    },
+    storage: {
+      get: async (key) => read(key),
+      set: async (key, value) => write(key, value),
+      delete: async (key) => localStorage.removeItem(store + key),
+      keys: async () => keys()
+    },
+    // Only here: Orca sets the theme itself.
+    switchTheme: () => setTheme(globalThis.document.documentElement.classList.contains('dark') ? 'light' : 'dark')
   }
   const setTheme = (colorScheme) => {
-    const root = document.documentElement
+    const root = globalThis.document.documentElement
     root.classList.remove('light', 'dark')
     root.classList.add(colorScheme)
     for (const [name, value] of Object.entries(THEMES[colorScheme])) root.style.setProperty(`--orca-${name}`, value)
@@ -125,7 +138,7 @@ export function installMockHost(options = {}) {
     emit('theme', { colorScheme })
   }
   const dark = matchMedia('(prefers-color-scheme: dark)')
-  const asked = new URLSearchParams(location.search).get('theme')
+  const asked = address.get('theme')
   setTheme(asked ?? (dark.matches ? 'dark' : 'light'))
   if (!asked) dark.addEventListener('change', () => setTheme(dark.matches ? 'dark' : 'light'))
   setInterval(() => {

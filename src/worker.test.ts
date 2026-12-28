@@ -232,7 +232,7 @@ test('opens the page beside the work, and shows only files that the question nam
   await agent().call('ask', { ...question, blocking: false, evidence: [{ label: 'The map', image: 'map.png' }] })
   const [{ id }] = await asks()
   await worker.request('page.open', { id })
-  assert.deepEqual(JSON.parse(readFileSync(join(workspace, '.needs-you/Needs You.needs-you'), 'utf8')), { ask: id })
+  assert.equal(JSON.parse(readFileSync(join(workspace, '.needs-you/Needs You.needs-you'), 'utf8')).ask, id)
   assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'w1', path: '.needs-you/Needs You.needs-you' }])
   assert.deepEqual(await worker.request('evidence.image', { id, path: 'map.png' }), { dataUrl: `data:image/png;base64,${btoa('picture')}` })
   await assert.rejects(worker.request('evidence.image', { id, path: '../secret.png' }) as Promise<unknown>, /does not name that file/)

@@ -164,7 +164,7 @@ export class Inbox {
     clearTimeout(this.timers.get(id))
     this.timers.delete(id)
     this.all.delete(id)
-    await this.storage.delete(`ask:${id}`)
+    await Promise.all([this.storage.delete(`ask:${id}`), this.storage.delete(`draft:${id}`)])
     this.changed([id])
   }
 

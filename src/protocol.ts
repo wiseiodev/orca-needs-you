@@ -79,8 +79,8 @@ export type AnswerInput = {
   holdMs?: number
 }
 
-/** The decision page opens a file with this content. The page asks the worker for the rest. */
-export type AskFile = { ask: string }
+/** The decision page opens a file with this content. The page asks the worker for the rest. `at` is new each time. */
+export type AskFile = { ask: string; at: number }
 
 type Id = { id: string }
 
@@ -104,8 +104,6 @@ export type Requests = {
   'page.open': { input: Id; output: null }
   /** Shows the agent's terminal and puts the cursor in it. */
   'terminal.show': { input: Id; output: null }
-  /** The newest lines of the agent's terminal. */
-  'terminal.read': { input: Id; output: { lines: string[] } }
   /** `path` is the `path` or `image` of an evidence entry of this question. */
   'evidence.open': { input: Id & { path: string }; output: null }
   'evidence.image': { input: Id & { path: string }; output: { dataUrl: string } }

@@ -1,98 +1,140 @@
-// Invented questions, one for each state a screen can meet.
-const MINUTE = 60_000
+// Invented questions, one for each state that a screen can meet. Times are relative to now.
 
 /** @returns {import('../src/protocol').Ask[]} */
 export function sampleAsks(now = Date.now()) {
-  const orchard = { id: 'p1', name: 'orchard-map' }
-  const tides = { id: 'p2', name: 'tide-clock' }
-  const kiln = { id: 'p3', name: 'kiln-log' }
-  const at = (project, name, kind, terminalId) => ({
-    project,
-    workspace: { id: `${project.id}/${name}`, name, branch: `feat/${name}` },
-    agent: { kind, title: name, terminalId, sessionId: null }
-  })
-  const answer = (delivered, extra = {}) => ({
-    action: 'go', picks: { 1: 'a' }, notes: {}, note: '', at: now - 4 * MINUTE, delivered, ...extra
-  })
-  const yesNo = (text, yes, no) => [
-    { n: 1, text, alternatives: [{ id: 'a', text: 'Yes', result: yes }, { id: 'b', text: 'No', result: no }] }
-  ]
-  return [
-    {
-      id: 'rows', ...at(orchard, 'row-import', 'claude', 'term_rows'), source: 'tool', askedAt: now - 12 * MINUTE,
-      state: 'open', blocking: true,
-      task: 'Import the tree rows from the old survey file',
-      title: 'How should the import treat the 14 trees without a row number?',
-      recommended: 'Import all 212 trees now and list the 14 without a row on a check page.',
-      now: 'The map is empty. The old survey file holds 212 trees.',
-      found: '**14 trees** have no row number. 11 of them stand within 2 m of a known row.\n\nThe survey file has no other field that names the row.',
-      waiting: 'The import stands still. The label printing waits for it.',
-      evidence: [{ label: 'Rows without a number', path: 'data/survey.csv', line: 88, code: 'tree,row,variety\n88,,Russet\n89,,Russet' }],
-      proposals: [
-        {
-          n: 1, text: 'Import the 14 trees without a row and list them on a check page.',
-          why: 'Nothing is lost, and a person can set the rows in some minutes.',
-          alternatives: [
-            { id: 'a', text: 'Import and list them', result: 'All 212 trees are on the map. 14 show "row unknown".' },
-            { id: 'b', text: 'Guess the nearest row', result: 'All trees have a row. 3 guesses are probably wrong.', cost: 'A wrong row is hard to find later.' },
-            { id: 'c', text: 'Leave them out', result: '198 trees are on the map. The other 14 are only in the old file.' }
-          ]
-        },
-        {
-          n: 2, text: 'Keep the old tree numbers.',
-          alternatives: [
-            { id: 'a', text: 'Keep the numbers', result: 'The metal tags on the trees stay correct.' },
-            { id: 'b', text: 'Number them again', result: 'The numbers have no gaps, but 212 tags are wrong.' }
-          ]
-        }
-      ],
-      decisions: ['Names of varieties are written with a capital letter.'],
-      doneWhen: ['The map shows 212 trees.', 'The check page lists 14 trees.']
-    },
-    {
-      id: 'zone', ...at(tides, 'summer-time', 'codex', 'term_zone'), source: 'tool', askedAt: now - 3 * MINUTE,
-      state: 'open', blocking: false,
-      task: 'Show the correct tide times in summer',
-      title: 'Show harbor time to every visitor?',
-      recommended: 'Show harbor time and name the zone beside it.',
-      now: 'Visitors from other zones see their own time without a sign.',
-      waiting: 'Nothing. The agent continues with the tests.',
-      proposals: yesNo('Show harbor time with its zone.', 'Every visitor sees the time on the harbor wall.', 'Each visitor sees their own local time.')
-    },
-    {
-      id: 'chart', ...at(tides, 'chart-colors', 'claude', 'term_chart'), source: 'question-tool', askedAt: now - 25 * MINUTE,
-      state: 'open', blocking: true, task: 'Pick the chart colors', title: 'Which color marks high water?',
-      recommended: 'Blue',
-      proposals: [{ n: 1, text: 'Which color marks high water?', alternatives: [
-        { id: 'a', text: 'Blue', result: 'It matches the printed tables.' }, { id: 'b', text: 'Green', result: 'It is easier to tell from the grid.' }
-      ] }]
-    },
-    {
-      id: 'stopped', ...at(kiln, 'sensor-read', 'codex', 'term_stopped'), source: 'terminal', askedAt: now - 8 * MINUTE,
-      state: 'open', blocking: true, task: 'Read the kiln sensor', title: 'The agent waits in its terminal',
-      recommended: '', proposals: [],
-      evidence: [{ label: 'Last lines of the terminal', code: 'Allow the command?\n  read-sensor --port 3\n\n> 1. Yes   2. No' }]
-    },
-    {
-      id: 'later', ...at(kiln, 'old-logs', 'claude', 'term_later'), source: 'tool', askedAt: now - 90 * MINUTE,
-      state: 'snoozed', snoozedUntil: now + 45 * MINUTE, blocking: false, task: 'Clean the old logs', title: 'Delete logs from before last year?',
-      recommended: 'Move them to an archive and delete nothing.', proposals: yesNo('Move old logs to an archive.', 'The list shows this year only.', 'The list stays as it is.')
-    },
-    {
-      id: 'failed', ...at(orchard, 'label-print', 'claude', 'term_failed'), source: 'tool', askedAt: now - 40 * MINUTE,
-      state: 'answered', blocking: true, task: 'Print the tree labels', title: 'Print labels on waterproof paper?',
-      recommended: 'Use waterproof paper for all labels.', proposals: yesNo('Use waterproof paper.', 'Labels last for some years.', 'Labels cost half as much and last one season.'),
-      answer: answer('failed', { problem: 'The terminal did not take the text. The agent shows a menu.' })
-    },
-    {
-      id: 'sent', ...at(tides, 'moon-phase', 'codex', 'term_sent'), source: 'tool', askedAt: now - 30 * MINUTE,
-      state: 'answered', blocking: false, task: 'Show the moon phase', title: 'Show the moon on the first page?',
-      recommended: 'Show it beside the date.', proposals: yesNo('Show the moon beside the date.', 'Visitors see it at once.', 'It stays on the second page.'), answer: answer('yes')
-    },
-    {
-      id: 'gone', ...at(kiln, 'alarm', 'claude', null), source: 'tool', askedAt: now - 120 * MINUTE,
-      state: 'gone', blocking: true, task: 'Add a heat alarm', title: 'Ring the alarm at 1,250 °C?',
-      recommended: 'Ring at 1,250 °C and again at 1,280 °C.', proposals: yesNo('Ring at two levels.', 'There is time to react.', 'It rings one time only.')
+  const projects = ['Switchyard', 'Fablepress', 'Tidepool', 'Kilnbox']
+  const agents = {
+    'night-service': 'codex', platforms: 'claude', covers: 'antigravity', footnotes: 'opencode',
+    buoys: 'codex', tides: 'claude', glaze: 'unknown', tiles: 'claude',
+    proofs: 'claude', units: 'codex', palette: 'claude', express: 'codex'
+  }
+  function ask(id, project, minutes, workspace, title, task, recommended, proposals, extra) {
+    return {
+      id, project: { id: String(project), name: projects[project] },
+      workspace: { id, name: workspace, branch: 'feat/' + id },
+      agent: { kind: agents[id], title: workspace, terminalId: 'term-' + id, sessionId: null },
+      source: 'tool', askedAt: now - minutes * 60000,
+      task, title, recommended, proposals, blocking: true, state: 'open', ...extra
     }
+  }
+  function proposal(n, text, why, ...options) {
+    return { n, text, why, alternatives: options.map(([text, result, cost], i) =>
+      ({ id: 'abcdefg'[i], text, result, ...(cost && { cost }) })) }
+  }
+  function binary(yes, no) {
+    return [proposal(1, yes, null, ['Yes', yes], ['No', no])]
+  }
+  function answered(minutes, delivered, pick = 'a', problem) {
+    return { state: 'answered', blocking: false, answer: {
+      action: pick === 'a' ? 'go' : 'revise', picks: { 1: pick }, notes: {}, note: '',
+      at: now - minutes * 60000, delivered, ...(problem && { problem })
+    } }
+  }
+
+  return [
+    ask('night-service', 0, 4, 'Route planner', 'How should we handle the night closure?',
+      'Update the journey planner for the Harbor tunnel repairs.',
+      'Reroute night trains via Juniper and add 8 minutes to trips. Daytime service stays the same.', [
+        { ...proposal(1, 'Send trains through Juniper', 'Juniper has a free platform all night. A transfer at Pier requires a walk between platforms.',
+          ['Via Juniper', 'Keep a direct train. The trip takes 8 minutes longer.'],
+          ['Transfer at Pier', 'Arrive 3 minutes sooner, with one change.', 'The footbridge has stairs.'],
+          ['Suspend the route', 'Remove all through trips until the tunnel reopens.']),
+          evidence: [{ label: 'Journey time calculation', code: 'const detour = ["Pier", "Juniper", "Hill"];\nconst extraMinutes = 26 - 18;' }] },
+        proposal(2, 'Start the detour at 10 PM', 'The final train needs 12 minutes to clear the tunnel before work starts at 10:15 PM.',
+          ['10:00 PM', 'Leave a 3-minute buffer before the crew arrives.'],
+          ['9:45 PM', 'Give the crew more time. One extra train takes the detour.']),
+        proposal(3, 'Show the change before checkout', 'The detour matters most when people compare arrival times.',
+          ['On search results', 'Show the new arrival time before riders pick a train.'],
+          ['At checkout', 'Keep results compact. Riders see the delay after choosing.']),
+        proposal(4, 'Honor existing tickets', 'The detour stays in the same fare zone.',
+          ['Keep tickets valid', 'Riders can use the original barcode.'],
+          ['Issue new tickets', 'Send an updated time and barcode to each rider.']),
+        proposal(5, 'Keep the last connection', 'The last ferry departs six minutes after the usual arrival.',
+          ['Hold the ferry', 'Move the final ferry departure back 8 minutes.'],
+          ['Keep the schedule', 'Remove the ferry from suggested connections.']),
+        proposal(6, 'Notify affected riders only', 'Daytime trains will still use the tunnel.',
+          ['Match by departure', 'Send an alert to the 83 riders on late trains.'],
+          ['Notify the whole line', 'Include 420 riders whose trips stay the same.']),
+        proposal(7, 'Restore the route after inspection', 'The crew expects to finish by 5 AM but has no confirmed clearance time.',
+          ['Wait for clearance', 'Keep the detour until the crew confirms the tunnel is open.'],
+          ['At 5 AM', 'Restore the timetable automatically. A late inspection needs a manual override.'])
+      ], {
+        now: 'The Harbor tunnel closes from 10 PM to 5 AM. The planner still sends six trains through it.',
+        found: 'I compared **3 routes** against the last timetable. Juniper is the only direct route with step-free access.',
+        waiting: 'The new timetable is on hold.',
+        evidence: [{ label: 'Detour via Juniper', image: 'route.svg' },
+          { label: 'Night service rule', path: 'src/routes/night.ts', line: 84, code: 'if (hour >= 22 || hour < 5) {\n  return via("Harbor")\n}' }],
+        decisions: ['Keep the current fares.', 'Use local station time for all cutoffs.'],
+        doneWhen: ['All six late departures avoid the tunnel.', 'Daytime journeys match the old timetable.']
+      }),
+    ask('platforms', 0, 17, 'Station signs', 'Show platform numbers on tickets?', 'Refresh the mobile ticket.',
+      'Print the platform next to the departure time.', binary('Show the assigned platform.', 'Leave the platform off the ticket.'),
+      { source: 'question-tool', now: 'Riders have to reopen the planner to see their platform.', found: 'All **14 stations** publish platform assignments.', waiting: 'The ticket layout is waiting.' }),
+    ask('covers', 1, 9, 'Cover export', 'Which cover size should we export?', 'Prepare the autumn catalog.',
+      'Export a 2× cover for sharp thumbnails on high-density screens.', [
+        proposal(1, 'Export at twice the display size', 'A 1× file shows jagged edges on the smallest type.',
+          ['2× cover', 'Save a 960 px image at 182 KB.'], ['1× cover', 'Cut the file to 64 KB. Fine print looks softer.'])
+      ], { waiting: 'The catalog build is paused.', now: 'The shelf displays covers at 480 px.', found: 'The 2× sample fits the **200 KB** limit.' }),
+    ask('footnotes', 1, 2, 'Reader', 'Fold long footnotes on the page?', 'Make citations easier to follow in narrow columns.',
+      'Fold notes longer than four lines and keep a link back to the citation.', binary('Fold long footnotes.', 'Show every footnote in full.'),
+      { blocking: false, now: 'A single note can push the next paragraph more than a screen away.',
+        found: 'In chapter 12, one note runs to 39 lines at the smallest width. It includes two citations and an excerpt from the original edition. Moving the entire note to the end of the book would separate the source from the claim. A short preview preserves the first sentence and lets readers expand the rest without losing their position.\n\nI also checked keyboard navigation. Closing the note returns focus to the reference, even when the reader has increased the type size to 200%.' }),
+    ask('buoys', 2, 14, 'Buoy import', 'Agent waiting in terminal', 'Import the latest buoy readings.', '', [],
+      { source: 'terminal', waiting: 'The import stopped before saving any readings. The agent left no question or choices.',
+        evidence: [{ label: 'Terminal output', code: '$ import-buoys --latest\nLoading station registry…\n28 stations found\nReading buoy observations…\n26 stations matched\n2 stations have no coordinates' }] }),
+    ask('tides', 2, 21, 'Chart labels', 'Which time zone should charts use?', 'Label tide predictions.',
+      'Use station time and show its offset beside the date.', [
+        proposal(1, 'Use the station clock', 'The printed tables follow the local harbor clock.',
+          ['Station time', 'Charts match posted tide tables.'], ['Device time', 'Travelers see tides in their own time zone.'])
+      ], { blocking: false, now: 'The app shows UTC on every chart.', waiting: 'The agent can still update the chart colors.' }),
+    ask('glaze', 3, 26, 'Glaze index', 'Merge duplicate glaze names?', 'Clean the recipe collection.',
+      'Combine 12 pairs with identical formulas and preserve both names as aliases.', binary('Merge matching formulas.', 'Keep separate entries.'),
+      { found: 'I checked the weights of every ingredient. **12 pairs** match exactly.', waiting: 'The index rebuild is paused.' }),
+    ask('tiles', 3, 57, 'Test tiles', 'Archive last season’s tiles?', 'Organize the sample library.',
+      'Move 42 tiles to the archive. Their photos stay searchable.', binary('Archive the old tiles.', 'Leave all tiles on display.'),
+      { state: 'snoozed', snoozedUntil: now + 3600000, now: 'Older samples fill two rows on the first screen.' }),
+    ask('proofs', 1, 64, 'Print proofs', 'Include crop marks in the proof?', 'Prepare the paperback proof.',
+      'Add trim guides outside the print area.', binary('Add crop marks.', 'Keep a clean edge.'), answered(11, 'failed', 'a', 'The agent shows a menu that only you can answer. Open the terminal, answer it there, then try again.')),
+    ask('units', 2, 90, 'Wave report', 'Round heights to whole meters?', 'Revise the coastal summary.',
+      'Round readings to simplify the daily report.', binary('Show whole meters.', 'Keep one decimal place.'), answered(32, 'yes', 'b')),
+    ask('palette', 3, 118, 'Sample cards', 'Sort samples by firing temperature?', 'Group the sample cards.',
+      'Show low-fire samples first.', binary('Sort by temperature.', 'Keep the existing order.'), { state: 'gone', blocking: false }),
+    ask('express', 0, 160, 'Express stops', 'Add a stop at Park?', 'Check the express timetable.',
+      'Add Park between Pier and Hill.', binary('Include Park.', 'Skip Park.'), { state: 'withdrawn', blocking: false })
   ]
+}
+
+/** 40 open questions with names and texts that are too long, to see what breaks. */
+export function longAsks(now = Date.now()) {
+  const kinds = ['claude', 'codex', 'antigravity', 'opencode', 'grok', 'an-agent-with-a-remarkably-long-name']
+  const table = '| Shelf | Jars | Weight |\n| --- | ---: | ---: |\n| North wall, upper | 118 | 41.2 kg |\n| South wall | 9 | 3.05 kg |'
+  return Array.from({ length: 40 }, (_, i) => {
+    const project = i % 7
+    const long = i % 3 === 0
+    return {
+      id: `long-${i}`,
+      project: { id: `long-project-${project}`, name: project === 1 ? 'the-unreasonably-long-name-of-a-monorepo-for-greenhouse-irrigation-controllers' : ['Pantry', '', 'Übersee', '温室', 'greenhouse', 'x', 'Seed bank'][project] },
+      workspace: { id: `w${i}`, name: long ? 'investigate-why-the-second-irrigation-valve-does-not-close-after-midnight' : `task ${i}`, branch: long ? 'fix/investigate-why-the-second-irrigation-valve-does-not-close-after-midnight-in-winter' : null },
+      agent: { kind: kinds[i % kinds.length], title: null, terminalId: `t${i}`, sessionId: null },
+      source: 'tool', askedAt: now - i * i * 90_000, state: 'open', blocking: i % 4 !== 0,
+      task: 'Find out why the **second valve** stays open. See https://greenhouse.example/logs/2026/12/27?valve=2&from=00:00.',
+      title: long ? 'Should `valve_2` close by the clock at 00:15, or only after the moisture sensor in bed 14 reports two readings above 61 % in a row?' : 'Close the valve by the clock?',
+      recommended: 'The valve closes at 00:15 **every night**, also when the sensor is silent.',
+      now: 'The valve stays open until somebody closes it.',
+      found: `## What I measured\n\nThe sensor went silent **11 times** in 30 nights:\n\n1. 7 times after rain\n2. 4 times without a reason\n\n${table}\n\n\`\`\`\nvalve_2 open 23:50:00 sensor=NaN controller=greenhouse-east-02.irrigation.example\n\`\`\`\n\n<b>This is not bold</b>, and [the log](https://greenhouse.example/log) is a link.`,
+      waiting: 'The winter schedule waits.',
+      evidence: [
+        { label: 'The schedule', path: 'controllers/greenhouse/irrigation/east/schedules/winter-night-valve-schedule.ts', line: 1204, code: 'close(valve2, "00:15")' },
+        { label: 'The log of the controller', url: 'https://greenhouse.example/log' }
+      ],
+      proposals: [
+        { n: 1, text: 'Close by the clock', why: 'The clock never went silent.', alternatives: [
+          { id: 'a', text: 'By the clock at 00:15', result: 'The bed gets 25 minutes of water every night.' },
+          { id: 'b', text: 'By the sensor', result: 'The bed gets the exact amount, but 11 of 30 nights had no reading.', cost: 'A silent sensor floods the bed.' }
+        ] },
+        ...(long ? [{ n: 2, text: 'Which beds get the new schedule?', multiple: true, alternatives: ['Bed 14', 'Bed 15', 'Bed 16', 'All beds in the east wing, including those that nobody planted this winter'].map((name, at) => ({ id: 'abcd'[at], text: name, result: `${name} closes at 00:15.` })) }] : [])
+      ],
+      decisions: ['I kept the unit **litres**.'], doneWhen: ['The valve is closed at 00:16 on three nights.']
+    }
+  })
 }

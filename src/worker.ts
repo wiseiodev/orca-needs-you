@@ -197,7 +197,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     const file = join(workspace.path, PAGE)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(join(dirname(file), '.gitignore'), '*\n')
-    writeFileSync(file, `${JSON.stringify({ ask: id } satisfies AskFile)}\n`)
+    writeFileSync(file, `${JSON.stringify({ ask: id, at: Date.now() } satisfies AskFile)}\n`)
     await host.call('editor.open', { workspaceId: workspace.id, path: PAGE })
     return null
   })
@@ -207,11 +207,6 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (agent.terminalId) await host.call('terminal.focus', { terminalId: agent.terminalId })
     else await host.call('workspace.open', { workspaceId: workspace.id })
     return null
-  })
-  orca.panels.handle('terminal.read', async ({ id }) => {
-    const { terminalId } = inbox.need(id).ask.agent
-    if (!terminalId) throw refuse('unavailable', 'This agent has no terminal.')
-    return { lines: await readTerminal(terminalId) }
   })
   orca.panels.handle('evidence.open', async (input) => {
     const { workspace, full } = await fileOf(input)

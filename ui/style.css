@@ -69,7 +69,7 @@ nav header strong svg { width:21px; height:21px; color:var(--accent) }
   color:var(--muted); font-weight:530;
 }
 .tabs [aria-pressed=true] { color:var(--accent); border-color:currentColor; font-weight:650 }
-.tabs [aria-pressed=true] span { color:var(--on); background:var(--accent); border-radius:5px }
+.tabs [aria-pressed=true] span { color:var(--on); background:var(--accent); border-radius:5px; padding:0 4px }
 .tree,.scroll { overflow:auto; min-height:0; flex:1; scroll-padding:10px }
 .tree { padding:4px 8px 8px }
 .tree section { margin-top:4px }
@@ -77,8 +77,8 @@ nav header strong svg { width:21px; height:21px; color:var(--accent) }
 .project { width:100%; justify-content:flex-start; padding:3px 4px; gap:8px; font-weight:640; font-size:14px }
 .project span { margin-left:auto; margin-right:3px }
 .project>svg { color:var(--muted); width:15px }
-.mark { display:inline-grid; place-items:center; width:21px; height:21px; border-radius:6px; flex:none }
-.mark svg { width:16px; height:16px; stroke-width:2.2 }
+.project b { min-width:0 }
+.mark { display:inline-grid; place-items:center; width:21px; height:21px; border-radius:6px; flex:none; font:680 12px/1 var(--orca-font-sans,system-ui,sans-serif) }
 .p0 { background:#dad6ff; color:#4840b5 }
 .p1 { background:#ffded3; color:#a3331a }
 .p2 { background:#c8efec; color:#076567 }
@@ -93,6 +93,8 @@ nav header strong svg { width:21px; height:21px; color:var(--accent) }
 }
 .row .question:hover:not(:disabled) { background:transparent }
 .selected .rowTitle { font-weight:640 }
+.fromTerminal { display:flex; gap:6px; color:var(--muted); font:450 12px/1.5 var(--orca-font-mono,ui-monospace,monospace) }
+.fromTerminal svg { width:14px; height:14px; margin-top:2px }
 .meta,.byline { gap:10px; color:var(--muted); font-size:12px; font-weight:450; flex-wrap:wrap }
 .meta { margin-top:3px; gap:3px 8px }
 .meta>span:first-child { font-weight:550 }
@@ -159,18 +161,21 @@ summary { list-style:none }
 summary::-webkit-details-marker { display:none }
 details[open]>summary svg:last-child { transform:rotate(180deg) }
 .proposal>details[open]>summary svg { transform:rotate(90deg) }
-.proposal details p { color:var(--muted); padding:4px 8px 4px 26px }
+.proposal details :is(p,ul,ol) { color:var(--muted); padding:4px 8px 4px 26px }
+.proposal details :is(ul,ol) { padding-left:44px }
+.proposalTitle small { color:var(--muted); font-size:12px; font-weight:450; letter-spacing:0; white-space:nowrap }
 aside { min-width:0; border-left:1px solid var(--line); padding-left:clamp(18px,2vw,32px); font-size:14px }
 aside h2 { margin:3px 0 10px }
 aside p { margin:5px 0 18px; color:var(--muted); white-space:pre-line; line-height:1.57 }
 aside h3 { margin-top:20px }
-aside p b { color:var(--ink) }
+aside :is(p,li) b { color:var(--ink) }
+aside>:is(ul,ol),aside>pre { color:var(--muted); line-height:1.57; margin:0 0 18px }
 aside summary,.source summary,.map span {
   display:flex; width:100%; gap:6px; padding:9px 0; font-size:13px; justify-content:space-between;
 }
 aside summary svg,.source summary svg,.map svg { width:15px; height:15px; color:var(--muted) }
 aside details { border-top:1px solid var(--line); color:var(--muted); font-size:13px }
-aside ul { padding-left:18px; margin:0 0 14px }
+aside :is(ul,ol) { padding-left:20px; margin:0 0 14px }
 aside li + li { margin-top:5px }
 .branch { gap:6px; margin:-6px 0 20px; font-size:12px; color:var(--muted) }
 .source summary { justify-content:flex-start; font-size:12px; font-family:var(--orca-font-mono,ui-monospace,monospace) }
@@ -178,6 +183,18 @@ aside li + li { margin-top:5px }
 .map { display:block; width:100%; padding:0; border:0; color:var(--muted) }
 .map span { align-items:center; font-size:12px }
 img { display:block; width:100%; border-radius:6px }
+.map img:not([src]) { min-height:120px; background:var(--panel) }
+.source p { margin:0 0 8px }
+.source .secondary { margin:0 0 12px }
+p.source { margin:0; border-top:1px solid var(--line) }
+p.source a { display:flex; gap:6px; align-items:center; min-height:36px }
+p.source svg { width:15px; height:15px }
+a { color:var(--accent); text-underline-offset:3px }
+:is(p,li,h1,h2,td,.rowTitle,.name,.result,.yesResult) code { font-size:.92em; background:var(--hover); border-radius:4px; padding:1px 4px }
+.table { overflow-x:auto; margin:0 0 18px; overflow-wrap:normal }
+table { border-collapse:collapse; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums }
+th,td { text-align:left; padding:5px 14px 5px 0; border-bottom:1px solid var(--line); vertical-align:top }
+th { color:var(--ink); font-weight:620 }
 pre { background:var(--panel); color:var(--ink); white-space:pre-wrap; font-size:13px; padding:12px; border-radius:6px }
 footer { border-top:1px solid var(--line); gap:8px; padding:14px var(--space); color:var(--muted); font-size:13px }
 footer button { min-height:38px; gap:7px }
