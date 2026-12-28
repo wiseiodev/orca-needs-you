@@ -20,7 +20,7 @@ It makes no network requests, runs no model and collects no data.
 
 ## Install
 
-You need Orca 1.4.324 or newer on macOS or Linux, and Node.js 20 or newer.
+You need Orca 1.4.324 or newer on macOS or Linux, and Node.js 20 or newer. On Linux the command is `orca-ide` in place of `orca`.
 
 1. Run `orca plugin install wiseiodev/orca-needs-you`. Orca installs nothing yet. It lists the access and prints the command that approves it.
 2. Read the list, then run that command.

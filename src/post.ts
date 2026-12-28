@@ -4,7 +4,8 @@ import type { Saved } from './inbox.ts'
 import { running } from './places.ts'
 import type { Proposal } from './protocol.ts'
 
-const APP = '/Applications/Orca.app/Contents/Resources/bin/orca'
+/** On Linux `orca` is a screen reader, so Orca calls its command `orca-ide` there. */
+const COMMAND = process.platform === 'darwin' ? '/Applications/Orca.app/Contents/Resources/bin/orca' : 'orca-ide'
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const squash = (text: string) => text.replace(/\s+/g, '')
 
@@ -18,9 +19,8 @@ export class OrcaError extends Error {
 
 /** Runs the `orca` command that belongs to this app. */
 export function orcaCommand<T = unknown>(args: string[]): Promise<T> {
-  const command = process.env.ORCA_CLI_COMMAND || (process.platform === 'darwin' ? APP : 'orca')
   return new Promise((resolve, reject) => {
-    execFile(command, [...args, '--json'], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }, (failure, stdout) => {
+    execFile(process.env.ORCA_CLI_COMMAND || COMMAND, [...args, '--json'], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }, (failure, stdout) => {
       try {
         const { ok, result, error } = JSON.parse(stdout)
         if (ok) resolve(result as T)
