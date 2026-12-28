@@ -4,8 +4,8 @@ import { dirname, extname, isAbsolute, join, relative } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { Inbox, isLive, isOpen, refuse, type Saved } from './inbox.ts'
 import { Link } from './link.ts'
-import { findWorkspace, isLocal, listAgents, listWorkspaces, locate, needsPerson, running, type Origin } from './places.ts'
-import { orcaCommand, post } from './post.ts'
+import { findWorkspace, isLocal, listAgents, listWorkspaces, locate, needsPerson, resumable, type Origin } from './places.ts'
+import { findOpen, orcaCommand, post } from './post.ts'
 import type { Ask, AskContent, AskFile } from './protocol.ts'
 import { isQuestionTool, readQuestions } from './questions.ts'
 
@@ -29,7 +29,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   const inbox = new Inbox(
     orca.storage,
     async (saved) => {
-      if (!(await link.hand(saved.ask.id, saved.letter!.text, !!saved.held))) await post(host, saved)
+      if (!(await link.hand(saved.ask.id, saved.letter!.text, !!saved.held))) await post(host, saved, link.isConnected(saved.ask.id))
     },
     (ids) => {
       const { open, blocking } = inbox.counts()
@@ -146,19 +146,15 @@ export default async function activate(orca: OrcaWorkerApi) {
     }
   }
 
-  async function isThere({ ask, chatId }: Saved) {
-    if (link.isConnected(ask.id)) return true
-    if (ask.agent.terminalId || ask.agent.sessionId) return !!(await running(host, ask))
-    if (!chatId) return false
-    const { agents } = await orcaCommand<{ agents: { orcaSessionId?: string }[] }>(['agent', 'list'])
-    return agents.some(({ orcaSessionId }) => orcaSessionId === chatId)
-  }
-  /** Marks a question as gone when its agent was away in two rounds. */
+  /** When its agent was away in two rounds, a question says that an answer opens the agent again, or it is gone. */
   async function round() {
     for (const saved of inbox.find(isOpen)) {
       const { id, source } = saved.ask
-      if (await isThere(saved)) missing.delete(id)
-      else if (!missing.has(id)) missing.add(id)
+      if (link.isConnected(id) || (await findOpen(host, saved))) {
+        missing.delete(id)
+        await inbox.setReopens(saved, false)
+      } else if (!missing.has(id)) missing.add(id)
+      else if (await resumable(host, saved.ask)) await inbox.setReopens(saved, true)
       else {
         missing.delete(id)
         await (source === 'terminal' ? inbox.remove(id) : inbox.end(saved, 'gone'))
@@ -203,9 +199,9 @@ export default async function activate(orca: OrcaWorkerApi) {
   })
   orca.panels.handle('terminal.show', async ({ id }) => {
     const { agent, workspace } = inbox.need(id).ask
-    // An agent in Orca's chat has no terminal. Its workspace shows the chat.
-    if (agent.terminalId) await host.call('terminal.focus', { terminalId: agent.terminalId })
-    else await host.call('workspace.open', { workspaceId: workspace.id })
+    // An agent in Orca's chat has no terminal, and a closed agent has lost it. The workspace shows what is there.
+    const openWorkspace = () => host.call('workspace.open', { workspaceId: workspace.id })
+    await (agent.terminalId ? host.call('terminal.focus', { terminalId: agent.terminalId }).catch(openWorkspace) : openWorkspace())
     return null
   })
   orca.panels.handle('evidence.open', async (input) => {

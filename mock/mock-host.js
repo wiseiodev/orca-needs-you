@@ -43,7 +43,8 @@ export function installMockHost(options = {}) {
     delete ask.answer.heldUntil
     after(ask.id, options.deliverMs ?? 700, () => {
       ask.answer.delivered = options.failing ? 'failed' : 'yes'
-      if (options.failing) ask.answer.problem = 'The terminal did not take the text. The agent shows a menu.'
+      if (!options.failing) delete ask.reopens
+      else ask.answer.problem = 'The terminal did not take the text. The agent shows a menu.'
     })
   })
   const order = (a, b) => Number(b.blocking) - Number(a.blocking) || b.askedAt - a.askedAt

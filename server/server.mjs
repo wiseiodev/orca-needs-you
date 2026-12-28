@@ -285,7 +285,7 @@ export function main() {
   async function answer({ id: request, method, params = {} }) {
     if (method === 'initialize') {
       client = params.clientInfo?.name ?? ''
-      return send({ id: request, result: { protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'needs-you', title: 'Needs You', version: '0.1.1' }, instructions: INSTRUCTIONS } })
+      return send({ id: request, result: { protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'needs-you', title: 'Needs You', version: '0.2.0' }, instructions: INSTRUCTIONS } })
     }
     if (method === 'ping') return send({ id: request, result: {} })
     if (method === 'tools/list') return send({ id: request, result: { tools: TOOLS } })

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "needs-you",
   "name": "Needs You",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Every question of every agent on one list, with the whole context, answered in one press.",
   "license": "MIT",
   "repository": "https://github.com/wiseiodev/orca-needs-you",
@@ -34,6 +34,7 @@
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
     { "kind": "agent:read" },
+    { "kind": "agent:launch" },
     { "kind": "terminal:read" },
     { "kind": "notifications:show" },
     { "kind": "storage:own" }

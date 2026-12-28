@@ -66,9 +66,11 @@ export class Inbox {
    * same title, so that an answer always belongs to what the person read.
    */
   async add(saved: Saved): Promise<{ saved: Saved; isNew: boolean }> {
-    const who = ({ ask, chatId }: Saved) => ask.agent.terminalId ?? chatId ?? ask.agent.sessionId
+    // An agent that was opened again has the same session in another terminal.
+    const who = ({ ask, chatId }: Saved) => [ask.agent.terminalId, chatId, ask.agent.sessionId]
+    const isSame = (other: Saved) => who(other).some((id, at) => !!id && id === who(saved)[at])
     const words = ({ ask }: Saved) => JSON.stringify([ask.title, ask.recommended, ask.now, ask.found, ask.waiting, ask.proposals])
-    const mine = this.find((other) => isLive(other) && other.ask.source === saved.ask.source && !!who(saved) && who(other) === who(saved))
+    const mine = this.find((other) => isLive(other) && other.ask.source === saved.ask.source && isSame(other))
     const twin = this.get(saved.ask.id) ?? mine.find((other) => words(other) === words(saved))
     if (!twin) {
       await this.save(saved)
@@ -78,6 +80,7 @@ export class Inbox {
     twin.held = saved.held
     // An agent that was gone and comes back still wants its answer.
     if (twin.ask.state === 'gone') twin.ask.state = 'open'
+    delete twin.ask.reopens
     await this.save(twin)
     return { saved: twin, isNew: false }
   }
@@ -149,6 +152,7 @@ export class Inbox {
     const saved = this.get(id)
     if (saved?.ask.state !== 'answered' || saved.ask.answer!.delivered === 'yes') return
     delete saved.ask.answer!.problem
+    delete saved.ask.reopens
     saved.ask.answer!.delivered = 'yes'
     await this.close(saved)
   }
@@ -160,9 +164,20 @@ export class Inbox {
     await this.close(saved)
   }
 
+  /** The agent of an open question closed and an answer can open it again, or it is back. */
+  async setReopens(saved: Saved, reopens: boolean) {
+    if (!isOpen(saved) || !!saved.ask.reopens === reopens) return
+    if (reopens) {
+      saved.ask.reopens = true
+      delete saved.held
+    } else delete saved.ask.reopens
+    await this.save(saved)
+  }
+
   async end(saved: Saved, state: 'withdrawn' | 'gone') {
     saved.ask.state = state
     delete saved.ask.snoozedUntil
+    delete saved.ask.reopens
     await this.close(saved)
   }
 
@@ -175,7 +190,8 @@ export class Inbox {
   }
 
   async dismiss(id: string) {
-    if (isOpen(this.need(id))) throw refuse('conflict', 'This question still waits for an answer.')
+    const saved = this.need(id)
+    if (isOpen(saved) && !saved.ask.reopens) throw refuse('conflict', 'This question still waits for an answer.')
     await this.remove(id)
   }
 
