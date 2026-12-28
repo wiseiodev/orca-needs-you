@@ -357,17 +357,21 @@ test('an answer reaches a chat once: after a lost reply it goes out again only w
   assert.equal((await settled(two)).answer!.delivered, 'yes')
   assert.deepEqual(ids('No word?'), [null, null])
 
-  // The worker stopped while the answer was on its way.
-  const three = await ask('Restart?')
-  await worker.request('asks.answer', { id: three, action: 'go', holdMs: 30_000 })
-  await worker.deactivate()
-  const storage = host.data().storage as Record<string, any>
-  delete storage[`ask:${three}`].ask.answer.heldUntil
-  storage[`ask:${three}`].letter.request = null
-  host = makeHost(storage)
-  worker = await mountWorker(main, { host })
-  assert.match((await settled(three)).answer!.problem!, /cannot tell whether/)
-  assert.deepEqual(ids('Restart?'), [])
+  // The worker stopped while the answer was on its way: with the id from Orca it repeats, without one the person decides.
+  for (const [title, request] of [['Restart?', null], ['Restart with an id?', 'r9']] as const) {
+    const id = await ask(title)
+    await worker.request('asks.answer', { id, action: 'go', holdMs: 30_000 })
+    await worker.deactivate()
+    const storage = host.data().storage as Record<string, any>
+    delete storage[`ask:${id}`].ask.answer.heldUntil
+    storage[`ask:${id}`].letter.request = request
+    host = makeHost(storage)
+    worker = await mountWorker(main, { host })
+    const { delivered, problem = '' } = (await settled(id)).answer!
+    assert.equal(delivered, request ? 'yes' : 'failed')
+    assert.match(problem, request ? /^$/ : /cannot tell whether/)
+    assert.deepEqual(ids(title), request ? [request] : [])
+  }
 })
 
 test('Codex tells only its own session, and Orca names the chat of it', async () => {
