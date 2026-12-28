@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="162" viewBox="0 0 340 162">
+  <title>Juniper detour between Pier and Hill. Harbor tunnel closed.</title>
+  <rect width="340" height="162" fill="#e9eee9"/>
+  <path fill="#c5ddeb" d="M98 162q10-37 43-55t46-19q40-8 77-88h47q-20 66-74 92t-61 27q-23 6-39 43Z"/>
+  <g stroke="white" stroke-width="5" fill="none">
+    <path d="M71 0v162M40 0v162M0 19h213M0 87h117l17 19M0 137h60l55-55V0M28 0l75 75h77l24-24M244 162v-47l96-96M304 162V30M340 139h-94l-27 23M0 56h91"/>
+  </g>
+  <path d="M0 106H340" stroke="#89979f" stroke-width="4" stroke-dasharray="5 5"/>
+  <path d="M0 106h67q7 0 12-5l46-46q5-5 12-5h66q7 0 12 5l46 46q5 5 12 5h67" fill="none" stroke="#524cc9" stroke-width="6"/>
+  <g fill="white" stroke="#292a45" stroke-width="3">
+    <circle cx="65" cy="106" r="6"/><circle cx="170" cy="50" r="6"/><circle cx="275" cy="106" r="6"/>
+  </g>
+  <circle cx="170" cy="106" r="10" fill="#b43141"/><path stroke="white" stroke-width="3" d="M164 106h12"/>
+  <g font-family="system-ui,sans-serif" font-size="15" font-weight="650" text-anchor="middle" fill="#2b3044">
+    <text x="65" y="132">Pier</text><text x="275" y="132">Hill</text><text x="170" y="33">Juniper</text><text x="170" y="136">Harbor</text>
+  </g>
+</svg>
