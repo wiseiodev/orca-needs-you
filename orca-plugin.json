@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "needs-you",
   "name": "Needs You",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Every question of every agent on one list, with the whole context, answered in one press.",
   "license": "MIT",
   "repository": "https://github.com/wiseiodev/orca-needs-you",
