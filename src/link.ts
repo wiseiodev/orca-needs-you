@@ -86,7 +86,12 @@ export class Link {
     socket.on('error', () => socket.destroy())
     socket.on('close', () => this.sockets.delete(socket))
     createInterface({ input: socket }).on('line', async (line) => {
-      const message = JSON.parse(line) as Message
+      let message: Message
+      try {
+        message = JSON.parse(line)
+      } catch {
+        return socket.destroy()
+      }
       const { type, id, call } = message
       try {
         if (type === 'hello') hello = message

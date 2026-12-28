@@ -163,7 +163,7 @@ test('a waiting call and a held answer survive a restart of the worker', async (
   assert.deepEqual(typed(), [])
 })
 
-test('the same question again stays one, and a call that was stopped still gets its answer', async () => {
+test('the same question again stays one, other words are another one, and a stopped call still gets its answer', async () => {
   const claude = agent()
   void claude.call('ask', question)
   const [{ id }] = await until(async () => (await asks()).length && asks())
@@ -173,8 +173,11 @@ test('the same question again stays one, and a call that was stopped still gets 
   assert.equal((await asks()).length, 1)
   claude.cancel()
   await pause(100)
-  assert.match((await claude.call('check', { id })).text, /no answer yet/)
-  await worker.request('asks.answer', { id, action: 'go' })
+  await claude.call('ask', { ...question, recommended: 'The map shows no trees at all.', blocking: false })
+  assert.deepEqual((await asks()).map((ask) => [ask.id === id, ask.state]), [[false, 'open'], [true, 'withdrawn']])
+  const other = (await asks())[0].id
+  assert.match((await claude.call('check', { id: other })).text, /no answer yet/)
+  await worker.request('asks.answer', { id: other, action: 'go' })
   await until(() => typed().length)
   void again
 })

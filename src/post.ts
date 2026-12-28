@@ -40,13 +40,15 @@ const REASONS: Record<string, string> = {
 
 /** Types the letter into the agent's terminal or chat. Throws the reason, fit to show, when it did not arrive. */
 export async function post(host: OrcaWorkerApi['host'], { ask, chatId, letter }: Saved, run = orcaCommand) {
-  const { kind, terminalId } = ask.agent
+  const { kind } = ask.agent
   // `--retry-request` names this letter, so Orca types it once, also when we send it again.
   const once = ['--retry-request', letter!.id]
   let args: string[]
-  if (terminalId) {
+  if (ask.agent.terminalId) {
     // When the agent has ended, its terminal is a shell, and a shell would run the answer.
-    if (!(await running(host, ask))) throw new Error('The agent has ended, so nothing can read this answer.')
+    const agent = await running(host, ask)
+    if (!agent) throw new Error('The agent has ended, so nothing can read this answer.')
+    const terminalId = agent.terminalId ?? ask.agent.terminalId
     if (ask.source === 'question-tool' && kind === 'claude') await closeQuestion(terminalId, ask.proposals[0], run)
     args = ['terminal', 'send', '--terminal', terminalId, '--text', letter!.text, '--enter', ...once]
   } else if (chatId) args = ['agent', 'send', chatId, letter!.text, ...once]

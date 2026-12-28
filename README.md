@@ -59,7 +59,7 @@ Good to know:
 | Runs `ask` and gets the answer as its result | Proven | Proven | Proven | Proven |
 | Gets the tool from Orca in a terminal | Read | Read | Read, after you choose Allow | Read |
 | Gets the tool from Orca in the chat | Read | Read | Read | Read |
-| Longest wait for a result | More than 33 minutes, proven | 5 minutes, proven | 3 minutes, proven | 1 minute, or more than 30 minutes with progress messages, proven |
+| Longest wait for a result without a setting | 30 minutes, proven | 5 minutes, proven | 3 minutes, proven | 1 minute, and longer with the progress messages that Needs You sends, proven |
 | Needs You waits | 25 minutes | 4 min 45 s | 2 min 50 s | 25 minutes |
 | Orca reports that it waits | Proven | Read | Read | Read |
 | Its own question tool is on the list | Read | Read | Read | Not possible: Orca reports only that it waits, so it shows as an agent without a question |

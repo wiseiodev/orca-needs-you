@@ -420,6 +420,7 @@ const refresh = () => (reading = reading.catch(() => {}).then(async () => {
 async function act(name, input) {
   try {
     await orca.plugin.request(name, input)
+    notice = ''
     await refresh()
     return true
   } catch (error) {
@@ -605,7 +606,7 @@ document.addEventListener('click', async e => {
       break
     }
     case 'undo': {
-      const wasReply = find(id).answer.action === 'reply'
+      const wasReply = find(id)?.answer?.action === 'reply'
       if (!(await act('asks.undo', {id}))) break
       const target = find(id)
       select(target, surface === 'page' ? 'editor' : panel)

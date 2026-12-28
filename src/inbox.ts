@@ -58,21 +58,24 @@ export class Inbox {
   get = (id: string) => this.all.get(id)
   find = (test: (saved: Saved) => boolean) => [...this.all.values()].filter(test)
 
-  /** Adds a question. The same question of the same agent stays one question. */
+  /**
+   * Adds a question. The same words of the same agent stay one question. Other words are another question, also with the
+   * same title, so that an answer always belongs to what the person read.
+   */
   async add(saved: Saved): Promise<{ saved: Saved; isNew: boolean }> {
     const who = ({ ask, chatId }: Saved) => ask.agent.terminalId ?? chatId ?? ask.agent.sessionId
-    const twin = this.get(saved.ask.id)
-      ?? this.find((other) => isLive(other) && other.ask.source === saved.ask.source && other.ask.title === saved.ask.title && !!who(saved) && who(other) === who(saved))[0]
+    const words = ({ ask }: Saved) => JSON.stringify([ask.title, ask.recommended, ask.now, ask.found, ask.waiting, ask.proposals])
+    const mine = this.find((other) => isLive(other) && other.ask.source === saved.ask.source && !!who(saved) && who(other) === who(saved))
+    const twin = this.get(saved.ask.id) ?? mine.find((other) => words(other) === words(saved))
     if (!twin) {
       await this.save(saved)
+      for (const other of mine) if (isOpen(other) && other.ask.title === saved.ask.title) await this.end(other, 'withdrawn')
       return { saved, isNew: true }
     }
-    if (twin.ask.state !== 'answered') {
-      const { id, askedAt, state, snoozedUntil } = twin.ask
-      twin.ask = { ...saved.ask, id, askedAt, ...(state === 'snoozed' ? { state, snoozedUntil } : {}) }
-      twin.held = saved.held
-      await this.save(twin)
-    }
+    twin.held = saved.held
+    // An agent that was gone and comes back still wants its answer.
+    if (twin.ask.state === 'gone') twin.ask.state = 'open'
+    await this.save(twin)
     return { saved: twin, isNew: false }
   }
 
