@@ -325,6 +325,60 @@ test('the same question again stays one, other words are another one, and a stop
   void again
 })
 
+test('an answer reaches a chat once: after a lost reply it goes out again only with the id from Orca', async () => {
+  const chat = agent({ ORCA_AGENT_SESSION_ID: 'c1' })
+  const ask = async (title: string) => {
+    await chat.call('ask', { ...question, title, blocking: false })
+    return (await asks()).find((ask) => ask.title === title)!.id
+  }
+  const settled = (id: string) => until(async () => (await asks()).find((ask) => ask.id === id && /yes|failed/.test(ask.answer?.delivered ?? '')))
+  const orcaSays = (send: unknown) => orcaAnswers({ 'agent list': { ok: true, result: { agents: [{ orcaSessionId: 'c1', kind: 'chat' }] } }, 'agent send': send })
+  const ids = (title: string) => sends().filter((args) => args[3].includes(title)).map((args) => (args[4] === '--retry-request' ? args[5] : null))
+  const lost = { ok: false, error: { code: 'runtime_unavailable', message: '', data: { orchestrationRequestId: 'r1' } } }
+  const accepted = { ok: true, result: { status: 'accepted' } }
+
+  orcaSays(lost)
+  const one = await ask('Lost?')
+  await worker.request('asks.answer', { id: one, action: 'go' })
+  await until(() => sends().length)
+  orcaSays(accepted)
+  assert.equal((await settled(one)).answer!.delivered, 'yes')
+  assert.deepEqual(ids('Lost?'), [null, 'r1'])
+  assert.deepEqual(sends()[0].slice(0, 3), ['agent', 'send', 'c1'])
+
+  // Orca died without a word, so only the person sends it again.
+  orcaSays({ ok: false, error: { code: 'no_answer', message: '' } })
+  const two = await ask('No word?')
+  await worker.request('asks.answer', { id: two, action: 'go' })
+  assert.match((await settled(two)).answer!.problem!, /cannot tell whether/)
+  assert.deepEqual(ids('No word?'), [null])
+  orcaSays(accepted)
+  await worker.request('asks.retry', { id: two })
+  assert.equal((await settled(two)).answer!.delivered, 'yes')
+  assert.deepEqual(ids('No word?'), [null, null])
+
+  // The worker stopped while the answer was on its way.
+  const three = await ask('Restart?')
+  await worker.request('asks.answer', { id: three, action: 'go', holdMs: 30_000 })
+  await worker.deactivate()
+  const storage = host.data().storage as Record<string, any>
+  delete storage[`ask:${three}`].ask.answer.heldUntil
+  storage[`ask:${three}`].letter.request = null
+  host = makeHost(storage)
+  worker = await mountWorker(main, { host })
+  assert.match((await settled(three)).answer!.problem!, /cannot tell whether/)
+  assert.deepEqual(ids('Restart?'), [])
+})
+
+test('Codex tells only its own session, and Orca names the chat of it', async () => {
+  agents = [{ ...listed('', 's7', 'codex'), terminalId: null }]
+  await agent({}, 'codex-mcp-client').call('ask', { ...question, blocking: false }, { threadId: 's7' })
+  orcaAnswers({ ok: true, result: {}, 'agent show': { ok: false, error: { code: 'agent_provider_id', message: 's7 is not its Orca session ID. Address it as orca_session_id:c-7.' } } })
+  await worker.request('asks.answer', { id: (await asks())[0].id, action: 'go' })
+  await until(async () => (await asks())[0].answer?.delivered === 'yes')
+  assert.deepEqual(sends().map((args) => args.slice(0, 3)), [['agent', 'send', 'c-7']])
+})
+
 test('Codex sends no terminal, so its session finds the agent; withdraw takes the question off', async () => {
   agents = [{ terminalId: 't7', title: null, agent: 'codex', state: 'working', stateStartedAt: 1, sessionId: 'codex-7', task: null }]
   const codex = agent({}, 'codex-mcp-client')

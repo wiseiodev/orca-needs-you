@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Saved } from './inbox.ts'
+import type { Letter, Saved } from './inbox.ts'
 import { listAgents, resumable, running, type Session } from './places.ts'
 import type { Proposal } from './protocol.ts'
 
@@ -12,20 +12,26 @@ const squash = (text: string) => text.replace(/\s+/g, '')
 
 export class OrcaError extends Error {
   code: string
-  constructor(code: string, message: string) {
+  /** Orca's own id for a request whose reply got lost. With it, Orca repeats the reply and does nothing twice. */
+  request?: string
+  constructor(code: string, message: string, request?: string) {
     super(message)
     this.code = code
+    this.request = request
   }
 }
 
 /** Runs the `orca` command that belongs to this app. */
-export function orcaCommand<T = unknown>(args: string[]): Promise<T> {
+export function orcaCommand<T = unknown>(args: string[], timeout = 20_000): Promise<T> {
   return new Promise((resolve, reject) => {
-    execFile(process.env.ORCA_CLI_COMMAND || COMMAND, [...args, '--json'], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }, (failure, stdout) => {
+    execFile(process.env.ORCA_CLI_COMMAND || COMMAND, [...args, '--json'], { timeout, maxBuffer: 16 * 1024 * 1024 }, (failure, stdout) => {
       try {
         const { ok, result, error } = JSON.parse(stdout)
         if (ok) resolve(result as T)
-        else reject(new OrcaError(error?.code ?? 'unknown', error?.message ?? 'Orca gave no reason.'))
+        else {
+          const { orchestrationRequestId, requestSent } = error?.data ?? {}
+          reject(new OrcaError(error?.code ?? 'unknown', error?.message ?? 'Orca gave no reason.', requestSent === false ? undefined : orchestrationRequestId))
+        }
       } catch {
         reject(new OrcaError('no_answer', failure?.message ?? 'Orca did not answer.'))
       }
@@ -40,18 +46,38 @@ const REASONS: Record<string, string> = {
   terminal_handle_stale: 'The agent’s terminal is closed.',
   // Orca keeps the id of a letter that it typed, and refuses it in another terminal.
   request_mismatch: 'The agent already got this answer before it closed. Open the terminal to check, then remove this question.',
+  agent_unknown: 'Orca no longer has the chat of this agent.',
   no_answer: 'Orca did not answer. Try again.'
 }
+const UNSURE = 'Orca cannot tell whether this answer arrived. Look at the agent’s chat, and try again only if the answer is not there.'
+const reason = ({ code, message }: OrcaError) => new Error(REASONS[code] ?? `Orca did not take the answer: ${message}`)
 
 /** Where the agent of a question reads now: its terminal, or its chat when there is none. Undefined when it is closed. */
-export async function findOpen(host: Host, { ask, chatId }: Saved, run = orcaCommand): Promise<{ terminalId: string | null } | undefined> {
+export async function findOpen(host: Host, saved: Saved, run = orcaCommand): Promise<{ terminalId: string | null } | undefined> {
+  const { ask } = saved
   const agents = await running(host, ask)
   if (agents.length && !(await resumable(host, ask))) return { terminalId: agents[0].terminalId ?? ask.agent.terminalId }
   for (const { terminalId } of agents) if (terminalId && (await takesText(terminalId, run))) return { terminalId }
-  if (!chatId || agents.length) return
-  // A chat counts as open while Orca does not answer, so that no second agent starts.
-  const listed = await run<{ agents: { orcaSessionId?: string }[] }>(['agent', 'list']).catch(() => undefined)
-  return !listed || listed.agents.some(({ orcaSessionId }) => orcaSessionId === chatId) ? { terminalId: null } : undefined
+  const chatId = agents.length ? null : await findChat(saved, run)
+  if (!chatId) return
+  // A chat counts as open while Orca does not answer.
+  const listed = await run<{ agents: { orcaSessionId?: string; kind: string }[] }>(['agent', 'list']).catch(() => undefined)
+  return !listed || listed.agents.some(({ orcaSessionId, kind }) => orcaSessionId === chatId && kind === 'chat') ? { terminalId: null } : undefined
+}
+
+/** The chat of an agent without a terminal. Codex tells its tools only its own session, and Orca refuses that one with the name of the chat. */
+async function findChat(saved: Saved, run: typeof orcaCommand) {
+  const { terminalId, sessionId } = saved.ask.agent
+  if (!saved.chatId && !terminalId && sessionId) {
+    saved.chatId = await run(['agent', 'show', sessionId]).then(
+      () => null,
+      (error: OrcaError) => {
+        if (['no_answer', 'runtime_unavailable', 'runtime_timeout'].includes(error.code)) throw reason(error)
+        return /orca_session_id:([\w-]+)/.exec(error.message)?.[1] ?? null
+      }
+    )
+  }
+  return saved.chatId
 }
 
 /** An agent that sleeps stays on Orca's list, but its terminal has ended. Without an answer from Orca it counts as open. */
@@ -64,31 +90,56 @@ const takesText = (terminalId: string, run: typeof orcaCommand) =>
 /**
  * Gives the letter to the agent, and opens a closed agent again first. Throws the reason, fit to show, when it did not
  * arrive. An agent whose tool is still `connected` runs, also when Orca does not list it, so it is not opened again.
+ * `keep` saves the letter while it is on its way.
  */
-export async function post(host: Host, saved: Saved, connected: boolean, run = orcaCommand) {
-  const { ask, chatId, letter } = saved
-  // `--retry-request` names this letter, so Orca types it once, also when we send it again.
-  const once = ['--retry-request', letter!.id]
+export async function post(host: Host, saved: Saved, connected: boolean, keep: () => Promise<unknown>, run = orcaCommand) {
+  const { ask, letter } = saved
   const open = await findOpen(host, saved, run)
   const session = open || connected ? undefined : await resumable(host, ask)
   if (session) ask.agent.terminalId = await reopen(host, session, run)
   const terminalId = session ? ask.agent.terminalId : open?.terminalId
-  let args: string[]
-  if (terminalId) {
-    if (ask.source === 'question-tool' && ask.agent.kind === 'claude') await closeQuestion(terminalId, ask.proposals[0], run)
-    args = ['terminal', 'send', '--terminal', terminalId, '--text', letter!.text, '--enter', ...once]
+  if (!terminalId) {
+    // When the agent has ended, its terminal is a shell, and a shell would run the answer.
+    if (ask.agent.terminalId) throw new Error('The agent has ended, so nothing can read this answer.')
+    const chatId = await findChat(saved, run)
+    if (!chatId) throw new Error('Needs You does not know the terminal of this agent.')
+    return sendToChat(chatId, letter!, keep, run)
   }
-  // When the agent has ended, its terminal is a shell, and a shell would run the answer.
-  else if (ask.agent.terminalId) throw new Error('The agent has ended, so nothing can read this answer.')
-  else if (chatId) args = ['agent', 'send', chatId, letter!.text, ...once]
-  else throw new Error('Needs You does not know the terminal of this agent.')
-
+  if (ask.source === 'question-tool' && ask.agent.kind === 'claude') await closeQuestion(terminalId, ask.proposals[0], run)
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await run(args)
+      // `--retry-request` names this letter, so Orca types it once, also when we send it again.
+      return await run(['terminal', 'send', '--terminal', terminalId, '--text', letter!.text, '--enter', '--retry-request', letter!.id])
     } catch (error) {
-      const { code, message } = error as OrcaError
-      if (code !== 'no_answer' || attempt === 3) throw new Error(REASONS[code] ?? `Orca did not take the answer: ${message}`)
+      if ((error as OrcaError).code !== 'no_answer' || attempt === 3) throw reason(error as OrcaError)
+      await pause(attempt * 1000)
+    }
+  }
+}
+
+/**
+ * Sends the letter to a chat. A chat takes no id of ours: only with the id that Orca gave for a lost reply can the letter
+ * go out again and arrive once. Without that id only the person sends it again.
+ */
+async function sendToChat(chatId: string, letter: Letter, keep: () => Promise<unknown>, run: typeof orcaCommand) {
+  for (let attempt = 1; ; attempt += 1) {
+    const { request } = letter
+    // This worker stopped during the send.
+    if (request === null) {
+      delete letter.request
+      throw new Error(UNSURE)
+    }
+    letter.request ??= null
+    await keep()
+    try {
+      // Orca itself gives up after 60 seconds, and only then names the request whose reply got lost.
+      return await run(['agent', 'send', chatId, letter.text, ...(request ? ['--retry-request', request] : [])], 75_000)
+    } catch (error) {
+      const { code, request: given = code === 'no_answer' ? request : undefined } = error as OrcaError
+      if (given) letter.request = given
+      else delete letter.request
+      if (!given) throw code === 'no_answer' || code === 'retry_not_replayable' ? new Error(UNSURE) : reason(error as OrcaError)
+      if (attempt === 3) throw new Error(REASONS.no_answer)
       await pause(attempt * 1000)
     }
   }

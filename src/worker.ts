@@ -29,7 +29,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   const inbox = new Inbox(
     orca.storage,
     async (saved) => {
-      if (!(await link.hand(saved.ask.id, saved.letter!.text, !!saved.held))) await post(host, saved, link.isConnected(saved.ask.id))
+      if (!(await link.hand(saved.ask.id, saved.letter!.text, !!saved.held))) await post(host, saved, link.isConnected(saved.ask.id), () => inbox.keep(saved))
     },
     (ids) => {
       const { open, blocking } = inbox.counts()

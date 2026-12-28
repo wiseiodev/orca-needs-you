@@ -8,6 +8,14 @@ const LONGEST_TIMER = 2 ** 31 - 1
 /** Orca passes at most 1 MiB to a screen. */
 const LIST_LIMIT = 900_000
 
+/** What the agent will read. Orca types a letter with the same id into a terminal only once. */
+export type Letter = {
+  id: string
+  text: string
+  /** Orca's id for a send to a chat whose reply got lost. `null` during a send, when nobody knows yet whether it arrived. */
+  request?: string | null
+}
+
 export type Saved = {
   ask: Ask
   /** The agent's session in Orca's chat, which has no terminal. */
@@ -16,8 +24,7 @@ export type Saved = {
   callId?: string
   /** The agent's tool call still waits for the answer. */
   held?: boolean
-  /** What the agent will read. Orca types a letter with the same id only once. */
-  letter?: { id: string; text: string }
+  letter?: Letter
   closedAt?: number
 }
 
@@ -215,6 +222,9 @@ export class Inbox {
     this.changed([id])
   }
 
+  /** Saves a question during its delivery, without a next step. */
+  keep = (saved: Saved) => this.storage.set(`ask:${saved.ask.id}`, saved as never)
+
   counts() {
     const open = this.find(({ ask }) => ask.state === 'open')
     return { open: open.length, blocking: open.filter(({ ask }) => ask.blocking).length }
@@ -272,7 +282,7 @@ export class Inbox {
     // From here on nobody can take it back. After a restart the same letter goes out again, with the same id.
     const { answer } = ask
     delete answer.heldUntil
-    await this.storage.set(`ask:${ask.id}`, saved as never)
+    await this.keep(saved)
     this.changed([ask.id])
     try {
       await this.deliver(saved)

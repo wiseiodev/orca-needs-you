@@ -48,6 +48,7 @@ You need Orca 1.4.324 or newer on macOS or Linux, and Node.js 22.14 or newer. On
 Good to know:
 
 - It types your answers into terminals with Orca's own `orca terminal send` command. It checks first that the agent still runs there.
+- It sends answers to a chat with `orca agent send`. When Orca's reply gets lost, it repeats the answer only with the request ID that Orca gave, so the answer arrives once. When Orca cannot tell whether an answer arrived, nothing goes out again until you try again.
 - It opens an agent again only when that agent does not run. When you opened it yourself, the answer goes there. When its earlier conversation is lost, it types nothing and says why.
 - An agent that Orca put to sleep counts as closed, so your answer opens it again too.
 - When an agent cannot open again, its question ends as **Agent gone**, as before: another kind of agent, one in Orca's chat, one without a session ID, or one whose workspace you removed. Questions from the agents' own question tools always end that way.
@@ -69,7 +70,7 @@ Good to know:
 | Orca reports that it waits | Proven | Read | Read | Read |
 | Its own question tool is on the list | Read | Read | Read | Not possible: Orca reports only that it waits, so it shows as an agent without a question |
 | Answer as a message in the terminal | Proven | Proven | Read | Read |
-| Answer as a message in the chat | Read | Read | Read | Read |
+| Answer as a message in the chat | Proven | Proven | Read | Read |
 | Opens again with your answer after it closed | Proven | Proven | No | No |
 
 When the wait ends, the question stays on your list. The agent ends its turn, and your answer arrives as a message. Other agents show up too, with the name that Orca gives them.
