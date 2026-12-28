@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 2,
+  "id": "needs-you",
+  "name": "Needs You",
+  "version": "0.1.0",
+  "description": "Every question of every agent on one list, with the whole context, answered in one press.",
+  "license": "MIT",
+  "repository": "https://github.com/wiseiodev/orca-needs-you",
+  "engines": { "orca": ">=1.4.324" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "inbox", "title": "Needs You", "icon": "bell", "entry": "ui/panel.html" }],
+    "customEditors": [{ "id": "page", "title": "Needs You", "extensions": [".needs-you"], "entry": "ui/page.html" }],
+    "commands": [{ "id": "open", "title": "Open Needs You" }],
+    "statusBarItems": [
+      { "id": "count", "text": "Needs You", "icon": "bell", "tooltip": "Nothing waits for you", "command": "open" }
+    ],
+    "mcpServers": [
+      {
+        "name": "needs-you",
+        "command": "node",
+        "args": [
+          "-e",
+          "import(require(`node:url`).pathToFileURL(require(`node:path`).join(require(`node:os`).homedir(), `.orca/needs-you/server.mjs`)).href).then((server) => server.main())"
+        ]
+      }
+    ],
+    "events": [{ "on": "agent.status.changed" }],
+    "hooks": [{ "event": "agent.tool.before" }, { "event": "agent.tool.after" }]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "agent:read" },
+    { "kind": "terminal:read" },
+    { "kind": "notifications:show" },
+    { "kind": "storage:own" }
+  ]
+}

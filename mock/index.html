@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Needs You</title>
+  <link rel="stylesheet" href="../ui/style.css">
+</head>
+<body>
+  <nav id="queue" aria-label="Question queue"></nav>
+  <main></main>
+  <div id="receipts" aria-live="polite"></div>
+  <div id="announce" class="sr" role="status"></div>
+  <!-- The screens in a plain browser: node mock/serve.mjs. In the address: surface=panel, asks=many, asks=empty, failing, theme=dark. -->
+  <script type="module">
+    import { installMockHost } from './mock-host.js'
+    import { longAsks, sampleAsks } from './samples.js'
+    const asked = new URLSearchParams(location.search)
+    document.body.dataset.surface = asked.get('surface') ?? 'page'
+    const sets = { many: longAsks, empty: () => [] }
+    installMockHost({ name: asked.get('asks') ?? 'samples', asks: (sets[asked.get('asks')] ?? sampleAsks)(), failing: asked.has('failing') })
+    await import('../ui/app.js')
+  </script>
+</body>
+</html>
