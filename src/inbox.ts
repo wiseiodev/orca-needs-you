@@ -30,6 +30,7 @@ export const isLive = (saved: Saved) => isOpen(saved) || (saved.ask.state === 'a
 export class Inbox {
   private all = new Map<string, Saved>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private stopped = false
 
   private storage: OrcaWorkerApi['storage']
   private deliver: (saved: Saved) => Promise<void>
@@ -51,7 +52,9 @@ export class Inbox {
     this.changed([])
   }
 
+  /** A delivery that is under way still ends and is saved, but nothing new starts. The next worker goes on from there. */
   stop() {
+    this.stopped = true
     for (const timer of this.timers.values()) clearTimeout(timer)
   }
 
@@ -235,7 +238,7 @@ export class Inbox {
     const { id } = saved.ask
     clearTimeout(this.timers.get(id))
     const at = this.next(saved)
-    if (at === undefined) return void this.timers.delete(id)
+    if (at === undefined || this.stopped) return void this.timers.delete(id)
     this.timers.set(id, setTimeout(() => void this.step(saved), Math.min(LONGEST_TIMER, Math.max(0, at - Date.now()))))
   }
 
