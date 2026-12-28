@@ -4,6 +4,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { mock } from 'node:test'
 import { afterEach, assert, beforeEach, mockHost, mountWorker, test } from 'orca/testing'
 import type { Ask } from './protocol.ts'
 import * as main from './worker.ts'
@@ -11,7 +12,7 @@ import * as main from './worker.ts'
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 async function until<T>(read: () => T | Promise<T>, ms = 8_000): Promise<Exclude<T, null | undefined | false | 0>> {
-  for (const end = Date.now() + ms; Date.now() < end; await pause(20)) {
+  for (const end = performance.now() + ms; performance.now() < end; await pause(20)) {
     const value = await read()
     if (value) return value as Exclude<T, null | undefined | false | 0>
   }
@@ -32,7 +33,9 @@ const question = {
 
 let home: string
 let workspace: string
+let isWorkspaceThere: boolean
 let agents: Record<string, unknown>[]
+let resume: () => unknown
 let host: ReturnType<typeof mockHost>
 let worker: Awaited<ReturnType<typeof mountWorker>>
 const servers: ChildProcess[] = []
@@ -41,9 +44,10 @@ const makeHost = (storage = {}) => mockHost({
   storage,
   results: {
     'project.list': { projects: [{ id: 'p1', name: 'Orchard', kind: 'git', hostId: 'local', path: workspace }], truncated: false },
-    'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'Tree map', projectId: 'p1', path: workspace, branch: 'feat/map', hostId: 'local' }], truncated: false },
+    'workspace.list': () => ({ workspaces: isWorkspaceThere ? [{ id: 'w1', kind: 'worktree', name: 'Tree map', projectId: 'p1', path: workspace, branch: 'feat/map', hostId: 'local' }] : [], truncated: false }),
     'workspace.readContext': { workspaceId: 'w1', branch: 'feat/map', displayName: 'Tree map', terminals: [] },
     'agents.list': () => ({ agents }),
+    'agent.resume': () => resume(),
     'terminal.read': { lines: ['────────', 'Reading trees…', 'Two trees have no name', '  '], truncated: false },
     'statusBar.update': { ok: true },
     'notifications.show': { delivered: true },
@@ -51,10 +55,26 @@ const makeHost = (storage = {}) => mockHost({
     'editor.open': { opened: true }
   }
 })
-const orcaAnswers = (answer: unknown) => writeFileSync(join(home, 'answer.json'), JSON.stringify(answer))
+/** What the `orca` command prints: one answer for all, or for commands such as `terminal send` their own. */
+const orcaAnswers = (answer: Record<string, unknown>) => writeFileSync(join(home, 'answer.json'), JSON.stringify(answer))
 const typed = () => (existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[]) : [])
 const asks = async () => ((await worker.request('asks.list')) as { asks: Ask[] }).asks
 const count = () => (host.callsOf('statusBar.update').at(-1) as { text: string }).text
+
+const sends = () => typed().filter(([, verb]) => verb === 'send')
+const listed = (terminalId: string, sessionId: string | null, kind = 'claude') => ({ terminalId, title: 'Map', agent: kind, state: 'working', stateStartedAt: 1, sessionId, task: null })
+/** The worker looks for closed agents a thousand times as often as in Orca. */
+async function hurry() {
+  await worker.deactivate()
+  const start = setInterval
+  mock.method(globalThis, 'setInterval', ((run: () => void, ms: number) => start(run, ms / 1000)) as typeof setInterval)
+  worker = await mountWorker(main, { host })
+}
+/** Every agent ends, and with it its ask tool. */
+function closeAgents() {
+  for (const server of servers.splice(0)) server.kill()
+  agents = []
+}
 
 /** An agent with the ask tool, as Orca starts it. */
 function agent(env: Record<string, string> = { ORCA_TERMINAL_HANDLE: 't1', ORCA_WORKSPACE_ID: `repo::${workspace}` }, client = 'claude-code') {
@@ -86,16 +106,22 @@ beforeEach(async () => {
   home = realpathSync(mkdtempSync('/tmp/ny-'))
   workspace = join(home, 'map')
   mkdirSync(workspace)
-  writeFileSync(join(home, 'orca'), '#!/usr/bin/env node\nconst fs = require("fs")\nfs.appendFileSync(__dirname + "/calls", JSON.stringify(process.argv.slice(2)) + "\\n")\nprocess.stdout.write(fs.readFileSync(__dirname + "/answer.json"))\n', { mode: 0o755 })
+  writeFileSync(join(home, 'orca'), '#!/usr/bin/env node\nconst fs = require("fs")\nconst args = process.argv.slice(2)\nfs.appendFileSync(__dirname + "/calls", JSON.stringify(args) + "\\n")\nconst answer = JSON.parse(fs.readFileSync(__dirname + "/answer.json"))\nprocess.stdout.write(JSON.stringify(answer[args.slice(0, 2).join(" ")] ?? answer))\n', { mode: 0o755 })
   orcaAnswers({ ok: true, result: {} })
   process.env.HOME = home
   process.env.ORCA_CLI_COMMAND = join(home, 'orca')
-  agents = [{ terminalId: 't1', title: 'Map', agent: 'claude', state: 'working', stateStartedAt: 1, sessionId: 's1', task: null }]
+  isWorkspaceThere = true
+  agents = [listed('t1', 's1')]
+  resume = () => {
+    agents = [listed('t2', 's1')]
+    return { terminalId: 't2', started: true }
+  }
   host = makeHost()
   worker = await mountWorker(main, { host })
 })
 afterEach(async () => {
   for (const server of servers.splice(0)) server.kill()
+  mock.restoreAll()
   await worker.deactivate()
   rmSync(home, { recursive: true, force: true })
 })
@@ -134,7 +160,7 @@ test('without a waiting call the answer goes to the terminal, once, with a retry
   orcaAnswers({ ok: true, result: {} })
   await worker.request('asks.retry', { id })
   await until(async () => (await asks())[0].answer?.delivered === 'yes')
-  const [first, second] = typed()
+  const [first, second] = sends()
   assert.deepEqual(first, second)
   assert.deepEqual(first.slice(0, 5), ['terminal', 'send', '--terminal', 't1', '--text'])
   assert.match(first[5], /a reply, not a go.*\nAsk me \[31mtomorrow\.$/)
@@ -149,6 +175,123 @@ test('nothing is typed when the agent has ended, because its terminal is a shell
   const { answer } = await until(async () => (await asks()).find((ask) => ask.answer?.delivered === 'failed'))
   assert.match(answer!.problem!, /has ended/)
   assert.deepEqual(typed(), [])
+})
+
+test('a question outlives its agent, and its answer opens the agent again, once', async () => {
+  await hurry()
+  void agent().call('ask', question)
+  const [{ id }] = await until(async () => (await asks()).length && asks())
+  await assert.rejects(worker.request('asks.dismiss', { id }) as Promise<unknown>, /still waits/)
+  closeAgents()
+  await until(async () => (await asks())[0].reopens)
+  assert.equal(count(), 'Needs You 1')
+
+  await worker.request('asks.answer', { id, action: 'go', holdMs: 30_000 })
+  await worker.request('asks.undo', { id })
+  assert.deepEqual([(await asks())[0].state, host.callsOf('agent.resume')], ['open', []])
+
+  orcaAnswers({ 'terminal wait': { ok: true, result: { wait: { satisfied: true } } }, 'terminal send': { ok: false, error: { code: 'no_answer', message: '' } } })
+  await worker.request('asks.answer', { id, action: 'reply', note: 'Ask `date` $(date).' })
+  await until(async () => (await asks())[0].answer?.delivered === 'failed')
+  orcaAnswers({ ok: true, result: {} })
+  await worker.request('asks.retry', { id })
+  await until(async () => (await asks())[0].answer?.delivered === 'yes')
+  assert.deepEqual(host.callsOf('agent.resume'), [{ workspaceId: 'w1', agent: 'claude', sessionId: 's1' }])
+  assert.equal(new Set(sends().map((args) => args.join())).size, 1)
+  assert.deepEqual(sends()[0].slice(2, 4), ['--terminal', 't2'])
+  assert.ok(sends()[0][5].includes('Ask `date` $(date).'))
+  assert.equal((await asks())[0].reopens, undefined)
+  assert.deepEqual(host.callsOf('terminal.focus'), [])
+})
+
+test('an agent that Orca put to sleep is still listed, and an answer opens it again', async () => {
+  await hurry()
+  await agent().call('ask', { ...question, blocking: false })
+  closeAgents()
+  agents = [listed('t1', 's1')]
+  orcaAnswers({ ok: true, result: { wait: { satisfied: true } }, 'terminal show': { ok: true, result: { terminal: { writable: false } } } })
+  const [{ id }] = await until(async () => (await asks())[0].reopens && asks())
+  await worker.request('asks.answer', { id, action: 'go' })
+  await until(async () => (await asks())[0].answer?.delivered === 'yes')
+  assert.deepEqual([host.callsOf('agent.resume').length, sends().map((args) => args[3])], [1, ['t2']])
+})
+
+test('two answers for one closed agent open it once', async () => {
+  const claude = agent()
+  await claude.call('ask', { ...question, blocking: false })
+  await claude.call('ask', { ...question, title: 'Which paper?', blocking: false })
+  closeAgents()
+  await pause(100)
+  const open = resume
+  resume = async () => (await pause(100), open())
+  orcaAnswers({ ok: true, result: { wait: { satisfied: true } } })
+  await Promise.all((await asks()).map(({ id }) => worker.request('asks.answer', { id, action: 'go' })))
+  await until(async () => (await asks()).every(({ answer }) => answer?.delivered === 'yes'))
+  assert.equal(host.callsOf('agent.resume').length, 1)
+  assert.deepEqual(sends().map((args) => args[3]), ['t2', 't2'])
+})
+
+test('an agent that is open again by itself gets the answer, and no second one starts', async () => {
+  await hurry()
+  agents = [listed('t1', 's1', 'codex')]
+  await agent({}, 'codex-mcp-client').call('ask', { ...question, blocking: false }, { threadId: 's1' })
+  closeAgents()
+  const [{ id }] = await until(async () => (await asks())[0].reopens && asks())
+  // Orca does not know the session of a Codex that a person resumed, until its first message.
+  agents = [listed('t9', null, 'codex')]
+  await worker.request('asks.answer', { id, action: 'go' })
+  const { answer } = await until(async () => (await asks()).find((ask) => ask.answer?.delivered === 'failed'))
+  assert.match(answer!.problem!, /may be this one/)
+  agents = [listed('t9', 's1', 'codex')]
+  await worker.request('asks.retry', { id })
+  await until(async () => (await asks())[0].answer?.delivered === 'yes')
+  assert.deepEqual(host.callsOf('agent.resume'), [])
+  assert.deepEqual(sends().map((args) => args[3]), ['t9'])
+})
+
+test('nothing is typed when an agent does not come back with its conversation', async () => {
+  await agent().call('ask', { ...question, blocking: false })
+  closeAgents()
+  await pause(100)
+  const [{ id }] = await asks()
+  const problem = async (sent: Promise<unknown>) => {
+    await sent
+    return (await until(async () => (await asks()).find(({ answer }) => answer?.delivered === 'failed'))).answer!.problem!
+  }
+  const open = resume
+  resume = () => { throw new Error('No room.') }
+  assert.match(await problem(worker.request('asks.answer', { id, action: 'go' })), /did not open the agent again: .*No room/)
+  // A shell is there, or an agent in a new conversation.
+  resume = () => (open(), agents = [], { terminalId: 't2', started: true })
+  orcaAnswers({ ok: true, result: { wait: { satisfied: true } } })
+  const now = Date.now
+  let late = 0
+  mock.method(Date, 'now', () => now() + late)
+  setTimeout(() => (late = 31_000), 200)
+  assert.match(await problem(worker.request('asks.retry', { id })), /did not open again with its earlier conversation/)
+  orcaAnswers({ ok: true, result: { wait: { satisfied: false, blockedReason: 'agent-trust-workspace' } } })
+  assert.match(await problem(worker.request('asks.retry', { id })), /menu that only you can answer/)
+  assert.deepEqual(sends(), [])
+})
+
+test('a question is gone when its agent cannot open again, and a closed one can be removed', async () => {
+  await hurry()
+  agents = [listed('t1', 's1'), listed('t3', null), listed('t4', 's4', 'antigravity'), { ...listed('', 's5', 'codex'), terminalId: null }]
+  const ask = (terminal: string, client: string, title: string) =>
+    agent({ ORCA_TERMINAL_HANDLE: terminal, ORCA_WORKSPACE_ID: `repo::${workspace}` }, client).call('ask', { ...question, title, blocking: false })
+  await ask('t1', 'claude-code', 'Keep?')
+  await ask('t1', 'claude-code', 'Remove?')
+  await ask('t3', 'claude-code', 'No session?')
+  await ask('t4', 'antigravity-client', 'Another kind?')
+  await agent({}, 'codex-mcp-client').call('ask', { ...question, title: 'A chat?', blocking: false }, { threadId: 's5' })
+  closeAgents()
+  const states = async () => Object.fromEntries((await asks()).map(({ title, state, reopens }) => [title, reopens ? 'reopens' : state]))
+  await until(async () => Object.values(await states()).every((state) => state !== 'open'))
+  assert.deepEqual(await states(), { 'Keep?': 'reopens', 'Remove?': 'reopens', 'No session?': 'gone', 'Another kind?': 'gone', 'A chat?': 'gone' })
+  await worker.request('asks.dismiss', { id: (await asks()).find(({ title }) => title === 'Remove?')!.id })
+  isWorkspaceThere = false
+  await until(async () => (await states())['Keep?'] === 'gone')
+  assert.equal((await states())['Remove?'], undefined)
 })
 
 test('a waiting call and a held answer survive a restart of the worker', async () => {
@@ -178,8 +321,66 @@ test('the same question again stays one, other words are another one, and a stop
   const other = (await asks())[0].id
   assert.match((await claude.call('check', { id: other })).text, /no answer yet/)
   await worker.request('asks.answer', { id: other, action: 'go' })
-  await until(() => typed().length)
+  await until(() => sends().length)
   void again
+})
+
+test('an answer reaches a chat once: after a lost reply it goes out again only with the id from Orca', async () => {
+  const chat = agent({ ORCA_AGENT_SESSION_ID: 'c1' })
+  const ask = async (title: string) => {
+    await chat.call('ask', { ...question, title, blocking: false })
+    return (await asks()).find((ask) => ask.title === title)!.id
+  }
+  const settled = (id: string) => until(async () => (await asks()).find((ask) => ask.id === id && /yes|failed/.test(ask.answer?.delivered ?? '')))
+  const orcaSays = (send: unknown) => orcaAnswers({ 'agent list': { ok: true, result: { agents: [{ orcaSessionId: 'c1', kind: 'chat' }] } }, 'agent send': send })
+  const ids = (title: string) => sends().filter((args) => args[3].includes(title)).map((args) => (args[4] === '--retry-request' ? args[5] : null))
+  const lost = { ok: false, error: { code: 'runtime_unavailable', message: '', data: { orchestrationRequestId: 'r1' } } }
+  const accepted = { ok: true, result: { status: 'accepted' } }
+
+  orcaSays(lost)
+  const one = await ask('Lost?')
+  await worker.request('asks.answer', { id: one, action: 'go' })
+  await until(() => sends().length)
+  orcaSays(accepted)
+  assert.equal((await settled(one)).answer!.delivered, 'yes')
+  assert.deepEqual(ids('Lost?'), [null, 'r1'])
+  assert.deepEqual(sends()[0].slice(0, 3), ['agent', 'send', 'c1'])
+
+  // Orca died without a word, so only the person sends it again.
+  orcaSays({ ok: false, error: { code: 'no_answer', message: '' } })
+  const two = await ask('No word?')
+  await worker.request('asks.answer', { id: two, action: 'go' })
+  assert.match((await settled(two)).answer!.problem!, /cannot tell whether/)
+  assert.deepEqual(ids('No word?'), [null])
+  orcaSays(accepted)
+  await worker.request('asks.retry', { id: two })
+  assert.equal((await settled(two)).answer!.delivered, 'yes')
+  assert.deepEqual(ids('No word?'), [null, null])
+
+  // The worker stopped while the answer was on its way: with the id from Orca it repeats, without one the person decides.
+  for (const [title, request] of [['Restart?', null], ['Restart with an id?', 'r9']] as const) {
+    const id = await ask(title)
+    await worker.request('asks.answer', { id, action: 'go', holdMs: 30_000 })
+    await worker.deactivate()
+    const storage = host.data().storage as Record<string, any>
+    delete storage[`ask:${id}`].ask.answer.heldUntil
+    storage[`ask:${id}`].letter.request = request
+    host = makeHost(storage)
+    worker = await mountWorker(main, { host })
+    const { delivered, problem = '' } = (await settled(id)).answer!
+    assert.equal(delivered, request ? 'yes' : 'failed')
+    assert.match(problem, request ? /^$/ : /cannot tell whether/)
+    assert.deepEqual(ids(title), request ? [request] : [])
+  }
+})
+
+test('Codex tells only its own session, and Orca names the chat of it', async () => {
+  agents = [{ ...listed('', 's7', 'codex'), terminalId: null }]
+  await agent({}, 'codex-mcp-client').call('ask', { ...question, blocking: false }, { threadId: 's7' })
+  orcaAnswers({ ok: true, result: {}, 'agent show': { ok: false, error: { code: 'agent_provider_id', message: 's7 is not its Orca session ID. Address it as orca_session_id:c-7.' } } })
+  await worker.request('asks.answer', { id: (await asks())[0].id, action: 'go' })
+  await until(async () => (await asks())[0].answer?.delivered === 'yes')
+  assert.deepEqual(sends().map((args) => args.slice(0, 3)), [['agent', 'send', 'c-7']])
 })
 
 test('Codex sends no terminal, so its session finds the agent; withdraw takes the question off', async () => {

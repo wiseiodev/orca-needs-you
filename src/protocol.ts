@@ -64,6 +64,8 @@ export type Ask = AskContent & {
   source: 'tool' | 'question-tool' | 'terminal'
   askedAt: number
   state: AskState
+  /** The agent is closed. An answer opens it again with its earlier conversation, and `asks.dismiss` removes the question. */
+  reopens?: true
   snoozedUntil?: number
   answer?: Answer
 }
@@ -98,7 +100,7 @@ export type Requests = {
   'asks.retry': { input: Id; output: { ask: Ask } }
   /** `until: null` wakes the question now. */
   'asks.snooze': { input: Id & { until: number | null }; output: { ask: Ask } }
-  /** Removes a question that is answered, withdrawn or gone from the list. */
+  /** Removes a question that is answered, withdrawn or gone, or whose agent is closed, from the list. */
   'asks.dismiss': { input: Id; output: null }
   /** Opens the decision page with this question. One page serves every question. */
   'page.open': { input: Id; output: null }

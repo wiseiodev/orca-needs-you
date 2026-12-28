@@ -22,6 +22,7 @@ const paths = {
   alert: 'M12 3 2 20h20ZM12 9v4m0 3v.5',
   close: 'M6 6l12 12M18 6 6 18', undo: 'M8 5 3 10l5 5M3 10h12a5 5 0 0 1 0 10h-3',
   expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  reopen: 'M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 3.5v5h-5',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 4a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'
 }
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}"/></svg>`
@@ -107,13 +108,13 @@ const isHeld = q => (q.answer?.heldUntil ?? 0) > Date.now()
 const collapsed = new Set()
 const list = () => groups(view).flat()
 const stateText = q => ({
-  open: q.blocking ? 'Waiting' : 'Working',
+  open: q.reopens ? 'Answer reopens agent' : q.blocking ? 'Waiting' : 'Working',
   snoozed: 'Until ' + time(q.snoozedUntil),
   withdrawn: 'Withdrawn', gone: 'Agent gone', closed: 'Closed',
   answered: {waiting: 'On its way', yes: 'Delivered', failed: 'Delivery failed'}[q.answer?.delivered]
 })[q.state]
 function statusLine(q) {
-  const symbol = {open: q.blocking ? 'pause' : 'play', snoozed: 'clock', gone: 'close',
+  const symbol = {open: q.reopens ? 'reopen' : q.blocking ? 'pause' : 'play', snoozed: 'clock', gone: 'close',
     withdrawn: 'undo', closed: 'check', answered: {yes: 'check', failed: 'alert', waiting: 'clock'}[q.answer?.delivered]}[q.state]
   return `<span class="state ${symbol}">${icon(symbol)}${stateText(q)}</span>`
 }
@@ -234,6 +235,7 @@ function summary(q) {
 function footer(q) {
   const primary = (action, label) => `<button class="primary" data-do="${action}">${icon('check')}${label}</button>`
   if (q.state === 'snoozed') return primary('wake','Return to open')
+  const remove = `<button data-do="dismiss" title="Remove this question" class="general">${icon('trash')}Remove</button>`
   const openTerminal = `<button data-do="terminal">${icon('terminal')}Open terminal</button>`
   if (q.answer?.delivered === 'failed') return `<button data-do="dismiss">${icon('trash')}Remove</button>
     <span class="grow"></span>${openTerminal}${primary('retry','Retry delivery')}`
@@ -244,7 +246,7 @@ function footer(q) {
     ${openTerminal}
     <button class="primary" data-do="send">${icon('reply')}<span></span></button>`
   if (composing) return `<button data-do="cancel">Cancel</button><span class="grow"></span>${primary('send','Send reply')}`
-  return `${snooze}
+  return `${snooze}${q.reopens ? remove : ''}
     <button data-do="reply">${icon('reply')}Reply</button>
     <button data-do="general" title="Add a note to all choices" class="general">${icon('note')}Add note</button>
       <span class="grow"></span><span class="summary" role="status">${summary(q)}</span>
@@ -273,13 +275,15 @@ function overview(q) {
 function decision(q) {
   const delivered = q.answer?.delivered
   const message = {
+    open: q.reopens ? 'The agent is closed. Your answer opens it again with its earlier conversation.' : '',
     gone: 'The agent disconnected. You can review the question, but there is no agent to receive an answer.',
     withdrawn: 'The agent withdrew this question. No answer is needed.',
     closed: 'The agent went on by itself. No answer is needed.',
     snoozed: 'This question returns to Open at ' + time(q.snoozedUntil || Date.now()) + '.',
     answered: { failed: (q.answer?.problem || 'The agent did not receive this answer.') + ' Your answer is saved for a retry.',
       yes:'The agent received your answer at ' + time(q.answer?.at || Date.now()) + '.',
-      waiting: isHeld(q) ? 'Your answer is queued. Undo to change it before delivery.' : 'Your answer is on its way to the agent.' }[delivered]
+      waiting: isHeld(q) ? 'Your answer is queued. Undo to change it before delivery.' :
+        q.reopens ? 'Your answer opens the agent again, then goes to it.' : 'Your answer is on its way to the agent.' }[delivered]
   }[q.state]
   return `<div class="article">
     <h1 tabindex="-1">${inline(q.title)}</h1>

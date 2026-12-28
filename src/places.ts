@@ -10,6 +10,9 @@ type Agent = Awaited<ReturnType<typeof listAgents>>[number]
 
 const CLIENTS: Record<string, string> = { 'claude-code': 'claude', 'codex-mcp-client': 'codex', 'antigravity-client': 'antigravity' }
 
+/** The agents that Orca opens again with their earlier conversation, each tried with the installed agent. */
+const RESUMABLE = ['claude', 'codex'] as const
+
 export const listWorkspaces = async (host: Host) => (await host.call('workspace.list')).workspaces
 export const listAgents = async (host: Host, workspaceId: string) => (await host.call('agents.list', { workspaceId })).agents
 export const needsPerson = (agent: Agent | undefined) => agent?.state === 'blocked' || agent?.state === 'waiting'
@@ -22,18 +25,21 @@ export function findWorkspace(workspaces: Workspace[], id: string | null | undef
     ?? inside.sort((one, two) => two.path.length - one.path.length)[0]
 }
 
-const findAgent = (agents: Agent[], { terminalId, sessionId }: { terminalId: string | null; sessionId: string | null }) =>
-  agents.find((agent) => terminalId && agent.terminalId === terminalId) ?? agents.find((agent) => sessionId && agent.sessionId === sessionId)
+/** An agent is found by its terminal first, then by its session. */
+const findAgents = (agents: Agent[], { terminalId, sessionId }: { terminalId: string | null; sessionId: string | null }) => [
+  ...agents.filter((agent) => terminalId && agent.terminalId === terminalId),
+  ...agents.filter((agent) => sessionId && agent.sessionId === sessionId)
+]
 
 /** Finds the project, the workspace and the agent of a question. */
 export async function locate(host: Host, origin: Origin) {
   const [workspaces, { projects }] = await Promise.all([listWorkspaces(host), host.call('project.list')])
   let workspace = findWorkspace(workspaces, origin.workspaceId, origin.cwd)
-  let agent = workspace && findAgent(await listAgents(host, workspace.id), origin)
+  let agent = workspace && findAgents(await listAgents(host, workspace.id), origin)[0]
   // Codex gives its server no Orca variables, and may run in another folder. Its session still tells where it is.
   if (!agent && origin.sessionId && !origin.terminalId) {
     for (const other of workspaces) {
-      agent = findAgent(await listAgents(host, other.id).catch(() => []), origin)
+      agent = findAgents(await listAgents(host, other.id).catch(() => []), origin)[0]
       if (agent) {
         workspace = other
         break
@@ -56,8 +62,21 @@ export async function locate(host: Host, origin: Origin) {
   }
 }
 
-/** The agent of a question as Orca lists it now, or undefined when it ended. */
+/** The agent of a question as Orca lists it now: more than once when it was opened again, not at all when it ended. */
 export async function running(host: Host, { workspace, agent }: Ask) {
   const known = findWorkspace(await listWorkspaces(host), workspace.id)
-  return known && findAgent(await listAgents(host, known.id), agent)
+  return known ? findAgents(await listAgents(host, known.id), agent) : []
+}
+
+export type Session = { workspaceId: string; agent: (typeof RESUMABLE)[number]; sessionId: string }
+
+/**
+ * The earlier conversation in which an answer can open a closed agent again, or undefined when it cannot. An agent in
+ * Orca's chat has no terminal, and Orca would open a second agent beside an open chat.
+ */
+export async function resumable(host: Host, { source, agent, workspace }: Ask): Promise<Session | undefined> {
+  const kind = RESUMABLE.find((known) => known === agent.kind)
+  if (source !== 'tool' || !kind || !agent.sessionId || !agent.terminalId) return
+  const known = findWorkspace(await listWorkspaces(host), workspace.id)
+  return known && { workspaceId: known.id, agent: kind, sessionId: agent.sessionId }
 }

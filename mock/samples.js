@@ -6,7 +6,7 @@ export function sampleAsks(now = Date.now()) {
   const agents = {
     'night-service': 'codex', platforms: 'claude', covers: 'antigravity', footnotes: 'opencode',
     buoys: 'codex', tides: 'claude', glaze: 'unknown', tiles: 'claude',
-    proofs: 'claude', units: 'codex', palette: 'claude', express: 'codex'
+    proofs: 'claude', firings: 'claude', units: 'codex', palette: 'claude', express: 'codex'
   }
   function ask(id, project, minutes, workspace, title, task, recommended, proposals, extra) {
     return {
@@ -90,6 +90,11 @@ export function sampleAsks(now = Date.now()) {
     ask('glaze', 3, 26, 'Glaze index', 'Merge duplicate glaze names?', 'Clean the recipe collection.',
       'Combine 12 pairs with identical formulas and preserve both names as aliases.', binary('Merge matching formulas.', 'Keep separate entries.'),
       { found: 'I checked the weights of every ingredient. **12 pairs** match exactly.', waiting: 'The index rebuild is paused.' }),
+    ask('firings', 3, 43, 'Kiln log', 'Keep failed firings in the log?', 'Print the kiln log for the studio wall.',
+      'Keep all 9 failed firings and mark each one with its cause.', [
+        proposal(1, 'Keep the failed firings', 'Seven of the nine failed for the same reason: the lid opened above 200 °C.',
+          ['Keep them', 'The log shows 61 firings, 9 of them with a cause.'], ['Leave them out', 'The log shows 52 firings. Nobody sees why the lid matters.'])
+      ], { reopens: true, now: 'The log lists every firing, without a sign that some failed.', found: 'I compared the log with the temperature curves. **9 of 61 firings** stopped early.', waiting: 'The print is on hold.' }),
     ask('tiles', 3, 57, 'Test tiles', 'Archive last season’s tiles?', 'Organize the sample library.',
       'Move 42 tiles to the archive. Their photos stay searchable.', binary('Archive the old tiles.', 'Leave all tiles on display.'),
       { state: 'snoozed', snoozedUntil: now + 3600000, now: 'Older samples fill two rows on the first screen.' }),
